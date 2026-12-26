@@ -1,0 +1,16 @@
+**/.venv/
+**/__pycache__/
+**/.pytest_cache/
+**/.env
+**/key.properties
+**/*.jks
+**/*.keystore
+**/google-services.json
+**/service-account*.json
+**/dart_defines.json
+**/dart_defines.phone.json
+**/dart_defines.remote.json
+*.apk
+firebase-debug.log
+firestore-debug.log
+ui-debug.log
