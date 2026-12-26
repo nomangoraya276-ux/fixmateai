@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:flutter/material.dart';
 
 import 'api.dart';
@@ -68,7 +70,7 @@ class HistoryController extends ChangeNotifier {
   }
 }
 
-class HistoryView extends StatelessWidget {
+class HistoryView extends StatefulWidget {
   const HistoryView({
     super.key,
     required this.controller,
@@ -76,6 +78,15 @@ class HistoryView extends StatelessWidget {
   });
   final HistoryController controller;
   final void Function(String id) onOpen;
+
+  @override
+  State<HistoryView> createState() => _HistoryViewState();
+}
+
+class _HistoryViewState extends State<HistoryView> {
+  HistoryController get controller => widget.controller;
+  late final search = TextEditingController(text: controller.filter.query);
+  Timer? typing;
 
   static const categories = {
     null: 'All',
@@ -88,6 +99,27 @@ class HistoryView extends StatelessWidget {
     'resolved': 'Resolved',
     'unresolved': 'Unresolved',
   };
+
+  @override
+  void dispose() {
+    typing?.cancel();
+    search.dispose();
+    super.dispose();
+  }
+
+  void searchFor(String text) {
+    typing?.cancel();
+    final query = text.trim();
+    final filter = controller.filter;
+    if (query == filter.query) return;
+    controller.apply(
+      HistoryFilter(
+        category: filter.category,
+        status: filter.status,
+        query: query,
+      ),
+    );
+  }
 
   Widget choices(
     Map<String?, String> options,
@@ -118,18 +150,45 @@ class HistoryView extends StatelessWidget {
             style: Theme.of(context).textTheme.headlineSmall,
           ),
           const SizedBox(height: 14),
+          TextField(
+            controller: search,
+            maxLength: 200,
+            textInputAction: TextInputAction.search,
+            decoration: const InputDecoration(
+              labelText: 'Search past sessions',
+              prefixIcon: Icon(Icons.search),
+              counterText: '',
+            ),
+            onChanged: (text) {
+              typing?.cancel();
+              typing = Timer(
+                const Duration(milliseconds: 500),
+                () => searchFor(text),
+              );
+            },
+            onSubmitted: searchFor,
+          ),
+          const SizedBox(height: 8),
           choices(
             categories,
             filter.category,
             (value) => controller.apply(
-              HistoryFilter(category: value, status: filter.status),
+              HistoryFilter(
+                category: value,
+                status: filter.status,
+                query: filter.query,
+              ),
             ),
           ),
           choices(
             statuses,
             filter.status,
             (value) => controller.apply(
-              HistoryFilter(category: filter.category, status: value),
+              HistoryFilter(
+                category: filter.category,
+                status: value,
+                query: filter.query,
+              ),
             ),
           ),
           const SizedBox(height: 10),
@@ -149,7 +208,7 @@ class HistoryView extends StatelessWidget {
               ),
             ),
           for (final item in controller.items)
-            SessionTile(item, onTap: () => onOpen(item.id)),
+            SessionTile(item, onTap: () => widget.onOpen(item.id)),
           if (controller.after != null)
             OutlinedButton(
               onPressed: controller.loading

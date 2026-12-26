@@ -46,6 +46,14 @@ def latest_category(session: dict) -> str | None:
     return None
 
 
+def searchable_text(session: dict) -> str:
+    parts = [session["problem"], session.get("resolution_feedback", "")]
+    for attempt in session["attempts"]:
+        result = attempt.get("result", {})
+        parts += [attempt.get("feedback", ""), result.get("summary", ""), *result.get("steps", [])]
+    return "\n".join(parts).casefold()
+
+
 def public_session(session: dict) -> dict:
     return {key: value for key, value in session.items() if key != "lease_until"}
 
@@ -96,7 +104,8 @@ class FirestoreSessions:
     def get(self, uid, session_id):
         return public_session(self.read(self.collection(uid).document(session_id)))
 
-    def history(self, uid, after=None, category=None, status=None):
+    def history(self, uid, after=None, category=None, status=None, text=""):
+        text = text.casefold()
         sessions = self.collection(uid)
         query = sessions.order_by("updated_at", direction=Query.DESCENDING)
         if after:
@@ -104,7 +113,7 @@ class FirestoreSessions:
             if not cursor.exists:
                 raise SessionError(404, "The history cursor is no longer available.")
             query = query.start_after(cursor)
-        if category is None and status is None:
+        if category is None and status is None and not text:
             query = query.limit(31)
         items = []
         for snapshot in query.stream():
@@ -113,6 +122,8 @@ class FirestoreSessions:
             if category is not None and latest_category(session) != category:
                 continue
             if status is not None and (session["status"] == "resolved") != (status == "resolved"):
+                continue
+            if text and text not in searchable_text(session):
                 continue
             items.append({
                 "id": snapshot.id, "title": session["problem"][:100],

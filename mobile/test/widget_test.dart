@@ -238,6 +238,26 @@ void main() {
     expect(api.calls, 0);
   });
 
+  testWidgets('history search is sent with the chosen filters', (tester) async {
+    final api = TestApi();
+    await tester.pumpWidget(
+      FixMateApp(
+        home: Dashboard(api: api, email: '', signOut: () async {}),
+      ),
+    );
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('History'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.widgetWithText(ChoiceChip, 'Network'));
+    await tester.enterText(find.byType(TextField), '  printer ');
+    await tester.pump(const Duration(milliseconds: 600));
+    await tester.pumpAndSettle();
+    expect(api.lastFilter.toJson(), {
+      'category': 'network',
+      'query': 'printer',
+    });
+  });
+
   testWidgets('offline dashboard recovers with Retry', (tester) async {
     final api = TestApi()..offline = true;
     await tester.pumpWidget(

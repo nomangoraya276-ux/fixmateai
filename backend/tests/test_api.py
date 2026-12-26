@@ -250,3 +250,17 @@ def test_history_filters_cover_every_page_and_only_the_owner(fixture):
     assert search(client, status="unresolved")["items"][0]["id"] == draft
     assert client.post("/v1/sessions/search", json={}).status_code == 401
     assert client.post("/v1/sessions/search", headers=auth(), json={"status": "x"}).status_code == 422
+
+
+def test_history_search_covers_every_page_and_only_the_owner(fixture):
+    client, store, _ = fixture
+    oldest = save(store, "The PRINTER shows offline", "software")
+    for index in range(31):
+        save(store, f"Network issue {index}", "network")
+    save(store, "Teacher printer problem", "software", user="teacher")
+
+    assert [item["id"] for item in search(client, query="  printer ")["items"]] == [oldest]
+    assert search(client, query="about the printer")["items"][0]["id"] == oldest
+    assert search(client, query="printer", category="network")["items"] == []
+    assert len(search(client, query="network issue")["items"]) == 30
+    assert client.post("/v1/sessions/search", headers=auth(), json={"query": "x" * 201}).status_code == 422

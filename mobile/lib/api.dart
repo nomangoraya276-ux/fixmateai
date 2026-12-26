@@ -49,15 +49,17 @@ class SessionSummary {
 }
 
 class HistoryFilter {
-  const HistoryFilter({this.category, this.status});
+  const HistoryFilter({this.category, this.status, this.query = ''});
   final String? category;
   final String? status;
+  final String query;
 
-  bool get isEmpty => category == null && status == null;
+  bool get isEmpty => category == null && status == null && query.isEmpty;
 
   Json toJson() => {
     if (category != null) 'category': category,
     if (status != null) 'status': status,
+    if (query.isNotEmpty) 'query': query,
   };
 }
 

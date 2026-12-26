@@ -34,6 +34,8 @@ class NewSession(BaseModel):
 
 
 class HistorySearch(BaseModel):
+    model_config = ConfigDict(str_strip_whitespace=True)
+    query: str = Field(default="", max_length=200)
     category: Literal["network", "software", "operating_system"] | None = None
     status: Literal["resolved", "unresolved"] | None = None
     after: UUID | None = None
@@ -131,7 +133,7 @@ def create_app(store=None, agent=None, verify_uid=firebase_uid):
     @api.post("/v1/sessions/search")
     def search(request: Request, body: HistorySearch, uid: CurrentUser):
         return request.app.state.store.history(
-            uid, str(body.after) if body.after else None, body.category, body.status
+            uid, str(body.after) if body.after else None, body.category, body.status, body.query
         )
 
     @api.put("/v1/sessions/{session_id}")
