@@ -112,6 +112,23 @@ Copy-Item .\build\app\outputs\flutter-apk\app-debug.apk .\build\app\outputs\flut
 
    Cloud Run accepts HTTPS requests from the mobile client. The application requires a Firebase bearer token for each `/v1` route. Check `/health` on the deployed URL, then use the URL as `API_BASE_URL`. [Cloud Run source deployments](https://cloud.google.com/run/docs/deploying-source-code)
 
+## Deploy FastAPI free on Render
+
+[Render's free web service](https://render.com/docs/free) runs the same Dockerfile. It sleeps after 15 minutes without traffic and takes about a minute to wake, so open the app a little before a demo.
+
+1. Sign in to Render with GitHub, then choose **New > Web Service** and this repository.
+2. Set **Root Directory** to `backend`, **Language** to Docker, **Instance Type** to Free and **Health Check Path** to `/health`.
+3. Add these environment variables in Render. Never commit their values.
+
+   | Name | Value |
+   | --- | --- |
+   | `FIREBASE_PROJECT_ID` | Your Firebase project ID |
+   | `GEMINI_API_KEY` | Your Gemini key |
+   | `GEMINI_MODEL` | `gemini-3.1-flash-lite` |
+   | `FIREBASE_SERVICE_ACCOUNT` | The whole contents of the service account JSON file |
+
+4. Use the service's `https://….onrender.com` address as `API_BASE_URL`.
+
 ## Generate a signed release APK
 
 From `mobile/android/`, generate a release key with Java's `keytool` and copy `key.properties.example` to `key.properties`. Fill the properties with the credentials for your keystore. Set `storeFile` to a path relative to the properties file or an absolute path. Use forward slashes for an absolute Windows path. Keep the key and passwords private and backed up. [Flutter Android release guide](https://docs.flutter.dev/deployment/android)

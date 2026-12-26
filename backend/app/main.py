@@ -1,6 +1,7 @@
 import base64
 import binascii
 import io
+import json
 import logging
 import os
 from contextlib import asynccontextmanager
@@ -12,7 +13,7 @@ from dotenv import load_dotenv
 from fastapi import Depends, FastAPI, HTTPException, Path, Request
 from fastapi.responses import JSONResponse
 from fastapi.security import HTTPAuthorizationCredentials, HTTPBearer
-from firebase_admin import auth, firestore
+from firebase_admin import auth, credentials, firestore
 from PIL import Image, ImageOps
 from pydantic import BaseModel, ConfigDict, Field, ValidationError
 from starlette.concurrency import run_in_threadpool
@@ -74,6 +75,18 @@ def parse_screenshot(encoded: str | None) -> Screenshot | None:
         raise SessionError(422, "Choose a valid PNG, JPEG or WebP screenshot.") from error
 
 
+def firebase_credential():
+    """Admin key from a host's secret settings, or None for Application Default Credentials."""
+    account = os.environ.get("FIREBASE_SERVICE_ACCOUNT")
+    if not account:
+        return None
+    try:
+        return credentials.Certificate(json.loads(account))
+    except ValueError:
+        # The original error can carry the key text, so it is not chained.
+        raise RuntimeError("FIREBASE_SERVICE_ACCOUNT is not a valid service account key.") from None
+
+
 def firebase_uid(token: str) -> str:
     return auth.verify_id_token(token, check_revoked=True)["uid"]
 
@@ -87,7 +100,7 @@ def create_app(store=None, agent=None, verify_uid=firebase_uid):
             key = os.environ.get("GEMINI_API_KEY")
             if not project or not key:
                 raise RuntimeError("Set FIREBASE_PROJECT_ID and GEMINI_API_KEY before starting FixMate AI.")
-            firebase_admin.initialize_app(options={"projectId": project})
+            firebase_admin.initialize_app(firebase_credential(), {"projectId": project})
             api.state.store = FirestoreSessions(firestore.client())
             api.state.agent = DiagnosticAgent(Gemini(
                 key, os.environ.get("GEMINI_MODEL", "gemini-3.1-flash-lite")

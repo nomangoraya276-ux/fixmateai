@@ -9,7 +9,7 @@ import pytest
 from fastapi.testclient import TestClient
 from PIL import Image
 
-from app import sessions
+from app import main, sessions
 from app.main import create_app
 
 
@@ -304,3 +304,15 @@ def test_ticked_steps_are_saved_for_the_owner_only(fixture):
     assert after["attempts"][0]["checked_steps"] == [0]
     assert after["updated_at"] == before["updated_at"]
     assert client.put(checklist, headers=auth(), json={"checked": []}).json()["attempts"][0]["checked_steps"] == []
+
+
+def test_hosted_admin_key_comes_from_a_setting(monkeypatch):
+    monkeypatch.setattr(main.credentials, "Certificate", lambda account: account)
+    monkeypatch.delenv("FIREBASE_SERVICE_ACCOUNT", raising=False)
+    assert main.firebase_credential() is None
+    monkeypatch.setenv("FIREBASE_SERVICE_ACCOUNT", '{"type": "service_account"}')
+    assert main.firebase_credential() == {"type": "service_account"}
+    monkeypatch.setenv("FIREBASE_SERVICE_ACCOUNT", "private text, not JSON")
+    with pytest.raises(RuntimeError) as error:
+        main.firebase_credential()
+    assert "private text" not in str(error.value)

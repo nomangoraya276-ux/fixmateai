@@ -212,7 +212,9 @@ class FixMateApi implements TroubleshootingApi {
           }.timeout(
             path.contains('/attempts/') && !path.endsWith('/resolution')
                 ? const Duration(seconds: 150)
-                : const Duration(seconds: 20),
+                : const Duration(
+                    seconds: 90,
+                  ), // A sleeping free host wakes slowly.
           );
       if (response.statusCode >= 400) {
         String? detail;
