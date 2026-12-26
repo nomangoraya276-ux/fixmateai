@@ -5,6 +5,7 @@ import 'package:flutter/material.dart';
 import 'package:image_picker/image_picker.dart';
 
 import 'api.dart';
+import 'report.dart';
 import 'share.dart';
 import 'ui.dart';
 
@@ -218,6 +219,16 @@ class _SessionScreenState extends State<SessionScreen> {
     }
   }
 
+  Future<void> exportReport(TroubleshootingSession value) async {
+    try {
+      await shareReport(value);
+    } on Object {
+      if (mounted) {
+        setState(() => error = 'Could not create the report. Try again.');
+      }
+    }
+  }
+
   Future<void> delete() async {
     final confirmed = await showDialog<bool>(
       context: context,
@@ -310,6 +321,12 @@ class _SessionScreenState extends State<SessionScreen> {
               onPressed: reading ? null : () => refresh(),
               icon: const Icon(Icons.refresh),
               tooltip: 'Refresh session',
+            ),
+          if (current != null && current.attempts.isNotEmpty)
+            IconButton(
+              onPressed: active ? null : () => exportReport(current),
+              icon: const Icon(Icons.picture_as_pdf_outlined),
+              tooltip: 'Share PDF report',
             ),
           if (current != null)
             IconButton(

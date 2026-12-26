@@ -1,6 +1,7 @@
 import 'package:fixmate_ai/api.dart';
 import 'package:fixmate_ai/dashboard.dart';
 import 'package:fixmate_ai/main.dart';
+import 'package:fixmate_ai/report.dart';
 import 'package:fixmate_ai/session_screen.dart';
 import 'package:fixmate_ai/share.dart';
 import 'package:fixmate_ai/theme.dart';
@@ -413,6 +414,24 @@ void main() {
     expect(find.text('Run diagnosis'), findsOneWidget);
     expect(api.calls, 0);
   });
+
+  test(
+    'the PDF report has the problem, attempts, feedback and result',
+    () async {
+      TestWidgetsFlutterBinding.ensureInitialized();
+      final api = TestApi()
+        ..calls = 2
+        ..lastFeedback = 'It still fails – “no internet”.'
+        ..status = 'resolved';
+      final sections = reportSections(api.snapshot);
+      expect(sections, contains(('Problem', api.problem)));
+      expect(sections, contains(('Result', 'Resolved')));
+      expect(sections, contains(('Attempt 2', '')));
+      expect(sections, contains(('Your feedback', api.lastFeedback)));
+      final bytes = await buildReport(api.snapshot);
+      expect(String.fromCharCodes(bytes.take(5)), '%PDF-');
+    },
+  );
 
   test('connection failures are reported as offline', () async {
     final api = FixMateApi(

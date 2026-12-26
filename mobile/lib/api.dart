@@ -125,6 +125,7 @@ class TroubleshootingSession {
   TroubleshootingSession(Json json)
     : problem = json['problem'] as String,
       status = json['status'] as String,
+      resolutionFeedback = json['resolution_feedback'] as String? ?? '',
       attempts = (json['attempts'] as List)
           .cast<Json>()
           .map(Attempt.new)
@@ -132,6 +133,7 @@ class TroubleshootingSession {
 
   final String problem;
   final String status;
+  final String resolutionFeedback;
   final List<Attempt> attempts;
 
   bool get running => status == 'running';
