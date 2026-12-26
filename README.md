@@ -2,6 +2,32 @@
 
 FixMate AI diagnoses network, software, and operating system issues and suggests repair steps users can verify on their devices. The Android dashboard includes diagnosis, history, and plan views. Free accounts can troubleshoot with text. Premium and complimentary evaluator accounts can also attach screenshots.
 
+## Features
+
+- Quick-start templates for common problems, and optional voice input that can be edited before sending.
+- Step checklist on each diagnosis. Ticks are saved with the session.
+- History search, plus filters by category (from the latest diagnosis) and by resolved or unresolved. Both cover every page.
+- Delete a session after confirmation.
+- Copy or share the repair steps, or share a PDF report of the whole session. The report font covers Latin, Greek and Cyrillic text, not Arabic or Urdu script.
+- An offline screen with Retry. Retry only reads from the server, so it never uses an attempt.
+- Light and dark appearance that follows the system, with a manual override.
+
+Voice input needs microphone permission and uses the phone's speech service, which may send audio to its provider.
+
+## API
+
+Every `/v1` route needs a Firebase ID token and only reaches the signed-in user's data.
+
+| Route | Purpose |
+| --- | --- |
+| `GET /v1/me` | Access tier |
+| `GET /v1/sessions` | History, 30 per page |
+| `POST /v1/sessions/search` | History search and filters. A body keeps search text out of request URLs |
+| `PUT`, `GET`, `DELETE /v1/sessions/{id}` | Create, read or delete a session |
+| `PUT /v1/sessions/{id}/attempts/{number}` | Run an attempt |
+| `PUT .../attempts/{number}/resolution` | Mark resolved |
+| `PUT .../attempts/{number}/checklist` | Save ticked steps |
+
 ## How it works
 
 Flutter signs users in with Firebase Authentication and sends their ID tokens to FastAPI. The API stores sessions and access tiers in Firestore. One LangGraph agent calls Gemini to classify each issue and select a local evidence tool when useful. The selected tool looks up known error codes in the supplied text or screenshot observations. Gemini uses the tool output, previous attempts, and user feedback to draft repair steps. The app polls for persisted activity generated as the agent executes.
