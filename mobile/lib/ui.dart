@@ -117,6 +117,48 @@ class Tag extends StatelessWidget {
   );
 }
 
+class OfflineView extends StatelessWidget {
+  const OfflineView(
+    this.message, {
+    super.key,
+    required this.retry,
+    this.busy = false,
+  });
+  final String message;
+  final VoidCallback retry;
+  final bool busy;
+
+  @override
+  Widget build(BuildContext context) => Padding(
+    padding: const EdgeInsets.symmetric(vertical: 48),
+    child: Column(
+      children: [
+        const Icon(Icons.cloud_off_outlined, size: 72, color: muted),
+        const SizedBox(height: 18),
+        Text(
+          "Can't reach FixMate AI",
+          textAlign: TextAlign.center,
+          style: Theme.of(context).textTheme.headlineSmall,
+        ),
+        const SizedBox(height: 10),
+        Text(message, textAlign: TextAlign.center),
+        const SizedBox(height: 8),
+        const Text(
+          'Check your internet connection. Retrying does not use an attempt.',
+          textAlign: TextAlign.center,
+          style: TextStyle(color: muted),
+        ),
+        const SizedBox(height: 22),
+        FilledButton.icon(
+          onPressed: busy ? null : retry,
+          icon: const Icon(Icons.refresh),
+          label: Text(busy ? 'Checking…' : 'Retry'),
+        ),
+      ],
+    ),
+  );
+}
+
 class ErrorPanel extends StatelessWidget {
   const ErrorPanel(this.message, {super.key, this.retry});
   final String message;

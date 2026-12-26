@@ -33,6 +33,8 @@ class _SessionScreenState extends State<SessionScreen> {
   Uint8List? screenshot;
   String? screenshotName;
   String? error;
+  String? offline;
+  int? pending;
   Timer? poller;
   bool submitting = false;
   bool picking = false;
@@ -57,8 +59,18 @@ class _SessionScreenState extends State<SessionScreen> {
     if (!mounted) return;
     setState(() {
       session = value;
+      offline = null;
       revision++;
     });
+    // The server has the submitted attempt, so its inputs are no longer needed.
+    if (pending case final number? when value.attempts.length >= number) {
+      pending = null;
+      feedback.clear();
+      setState(() {
+        screenshot = null;
+        screenshotName = null;
+      });
+    }
     updatePolling();
   }
 
@@ -74,8 +86,42 @@ class _SessionScreenState extends State<SessionScreen> {
     }
   }
 
-  Future<void> refresh({bool silent = false}) async {
+  void showFailure(Object failure) {
+    setState(() {
+      if (isOffline(failure)) {
+        offline = errorMessage(failure);
+      } else {
+        error = errorMessage(failure);
+      }
+    });
+  }
+
+  /// Retry after losing the connection. This only reads from the server, so it
+  /// can never start a diagnosis or use an attempt.
+  Future<void> reconnect() async {
     if (reading) return;
+    setState(() {
+      reading = true;
+      error = null;
+    });
+    try {
+      showSession(await widget.api.get(id));
+    } on Object catch (failure) {
+      if (!mounted) return;
+      final neverSaved =
+          failure is ApiException &&
+          failure.status == 404 &&
+          session == null &&
+          widget.initialId == null;
+      if (!isOffline(failure)) setState(() => offline = null);
+      if (!neverSaved) showFailure(failure);
+    } finally {
+      if (mounted) setState(() => reading = false);
+    }
+  }
+
+  Future<bool> refresh({bool silent = false}) async {
+    if (reading) return false;
     final startedAt = revision;
     setState(() {
       reading = true;
@@ -84,8 +130,10 @@ class _SessionScreenState extends State<SessionScreen> {
     try {
       final value = await widget.api.get(id);
       if (mounted && startedAt == revision) showSession(value);
+      return true;
     } on Object catch (failure) {
-      if (mounted && !silent) setState(() => error = errorMessage(failure));
+      if (mounted && !silent) showFailure(failure);
+      return false;
     } finally {
       if (mounted) setState(() => reading = false);
     }
@@ -143,6 +191,7 @@ class _SessionScreenState extends State<SessionScreen> {
       showSession(current);
       if (current.status != 'draft' && current.status != 'active') return;
       final number = current.attempts.length + 1;
+      pending = number;
       final value = await widget.api.attempt(
         id,
         number,
@@ -151,18 +200,15 @@ class _SessionScreenState extends State<SessionScreen> {
       );
       if (!mounted) return;
       showSession(value);
-      if (value.attempts.length >= number) {
-        feedback.clear();
-        setState(() {
-          screenshot = null;
-          screenshotName = null;
-        });
-      }
     } on Object catch (failure) {
       if (!mounted) return;
-      final message = errorMessage(failure);
-      if (session != null) await refresh(silent: true);
-      if (mounted) setState(() => error = message);
+      final reachable = session != null && await refresh(silent: true);
+      if (!mounted) return;
+      if (reachable) {
+        setState(() => error = errorMessage(failure));
+      } else {
+        showFailure(failure);
+      }
     } finally {
       if (mounted) {
         setState(() => submitting = false);
@@ -187,8 +233,13 @@ class _SessionScreenState extends State<SessionScreen> {
       if (mounted) showSession(value);
     } on Object catch (failure) {
       if (!mounted) return;
-      await refresh(silent: true);
-      if (mounted) setState(() => error = errorMessage(failure));
+      final reachable = await refresh(silent: true);
+      if (!mounted) return;
+      if (reachable) {
+        setState(() => error = errorMessage(failure));
+      } else {
+        showFailure(failure);
+      }
     } finally {
       if (mounted) {
         setState(() => submitting = false);
@@ -228,147 +279,150 @@ class _SessionScreenState extends State<SessionScreen> {
       ),
       body: SafeArea(
         child: PageColumn(
-          children: [
-            if (isLoading || active)
-              const LinearProgressIndicator(minHeight: 3),
-            if (error != null) ...[
-              const SizedBox(height: 10),
-              ErrorPanel(
-                error!,
-                retry: current == null && widget.initialId != null
-                    ? () => refresh()
-                    : null,
-              ),
-            ],
-            if (current == null && widget.initialId == null) ...[
-              Text(
-                'Describe the problem',
-                style: Theme.of(context).textTheme.headlineSmall,
-              ),
-              const SizedBox(height: 8),
-              const Text(
-                'Include your device or OS, the symptoms and any error message.',
-                style: TextStyle(color: muted),
-              ),
-              const SizedBox(height: 16),
-              TextField(
-                controller: problem,
-                enabled: !active,
-                minLines: 4,
-                maxLines: 7,
-                maxLength: 3000,
-                decoration: const InputDecoration(
-                  labelText: 'What happened?',
-                  alignLabelWithHint: true,
-                ),
-              ),
-            ],
-            if (current != null) ...[
-              const SizedBox(height: 10),
-              Panel(
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [
-                    Wrap(
-                      spacing: 8,
-                      runSpacing: 8,
-                      children: [
-                        Tag(
-                          statusLabel(current.status),
-                          highlighted: current.status == 'resolved',
-                        ),
-                        Tag(
-                          '${current.attempts.length} / ${widget.access.maxAttempts} attempts',
-                        ),
-                      ],
-                    ),
-                    const SizedBox(height: 12),
-                    Text(
-                      current.problem,
-                      style: Theme.of(context).textTheme.titleMedium,
+          children: offline != null
+              ? [OfflineView(offline!, retry: reconnect, busy: reading)]
+              : [
+                  if (isLoading || active)
+                    const LinearProgressIndicator(minHeight: 3),
+                  if (error != null) ...[
+                    const SizedBox(height: 10),
+                    ErrorPanel(
+                      error!,
+                      retry: current == null && widget.initialId != null
+                          ? () => refresh()
+                          : null,
                     ),
                   ],
-                ),
-              ),
-              if (current.status == 'exhausted')
-                const Padding(
-                  padding: EdgeInsets.only(top: 14),
-                  child: Text('This session has used all five attempts.'),
-                ),
-              if (current.latest case final latest?) ...[
-                const SizedBox(height: 16),
-                AttemptPanel(attempt: latest),
-              ],
-            ],
-            if (canRun || canResolve) ...[
-              const SizedBox(height: 16),
-              if (!initial)
-                TextField(
-                  controller: feedback,
-                  enabled: !active,
-                  minLines: 2,
-                  maxLines: 4,
-                  maxLength: 1500,
-                  decoration: InputDecoration(
-                    labelText: canRun && current.latest?.status == 'completed'
-                        ? 'What happened after trying the steps?'
-                        : 'Additional observations (optional)',
-                    alignLabelWithHint: true,
-                  ),
-                ),
-              if (canRun) ...[
-                attachment(),
-                const SizedBox(height: 12),
-                FilledButton.icon(
-                  onPressed: active || picking ? null : diagnose,
-                  icon: const Icon(Icons.auto_awesome),
-                  label: Text(
-                    active
-                        ? 'Diagnosing…'
-                        : initial
-                        ? 'Run diagnosis'
-                        : 'Run another attempt',
-                  ),
-                ),
-              ],
-              if (canResolve)
-                Padding(
-                  padding: const EdgeInsets.only(top: 8),
-                  child: OutlinedButton.icon(
-                    onPressed: active || picking ? null : resolve,
-                    icon: const Icon(Icons.check_circle_outline),
-                    label: const Text('Mark resolved'),
-                  ),
-                ),
-            ],
-            if ((current?.attempts.length ?? 0) > 1) ...[
-              const SizedBox(height: 24),
-              Text(
-                'Previous attempts',
-                style: Theme.of(context).textTheme.titleLarge,
-              ),
-              const SizedBox(height: 10),
-              ...current!.attempts.reversed
-                  .skip(1)
-                  .map(
-                    (attempt) => Padding(
-                      padding: const EdgeInsets.only(bottom: 8),
-                      child: Panel(
-                        padding: 0,
-                        child: ExpansionTile(
-                          title: Text('Attempt ${attempt.number}'),
-                          subtitle: Text(
-                            attempt.status == 'failed'
-                                ? 'Interrupted or failed'
-                                : 'Diagnosis available',
-                          ),
-                          children: [AttemptDetails(attempt: attempt)],
-                        ),
+                  if (current == null && widget.initialId == null) ...[
+                    Text(
+                      'Describe the problem',
+                      style: Theme.of(context).textTheme.headlineSmall,
+                    ),
+                    const SizedBox(height: 8),
+                    const Text(
+                      'Include your device or OS, the symptoms and any error message.',
+                      style: TextStyle(color: muted),
+                    ),
+                    const SizedBox(height: 16),
+                    TextField(
+                      controller: problem,
+                      enabled: !active,
+                      minLines: 4,
+                      maxLines: 7,
+                      maxLength: 3000,
+                      decoration: const InputDecoration(
+                        labelText: 'What happened?',
+                        alignLabelWithHint: true,
                       ),
                     ),
-                  ),
-            ],
-          ],
+                  ],
+                  if (current != null) ...[
+                    const SizedBox(height: 10),
+                    Panel(
+                      child: Column(
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        children: [
+                          Wrap(
+                            spacing: 8,
+                            runSpacing: 8,
+                            children: [
+                              Tag(
+                                statusLabel(current.status),
+                                highlighted: current.status == 'resolved',
+                              ),
+                              Tag(
+                                '${current.attempts.length} / ${widget.access.maxAttempts} attempts',
+                              ),
+                            ],
+                          ),
+                          const SizedBox(height: 12),
+                          Text(
+                            current.problem,
+                            style: Theme.of(context).textTheme.titleMedium,
+                          ),
+                        ],
+                      ),
+                    ),
+                    if (current.status == 'exhausted')
+                      const Padding(
+                        padding: EdgeInsets.only(top: 14),
+                        child: Text('This session has used all five attempts.'),
+                      ),
+                    if (current.latest case final latest?) ...[
+                      const SizedBox(height: 16),
+                      AttemptPanel(attempt: latest),
+                    ],
+                  ],
+                  if (canRun || canResolve) ...[
+                    const SizedBox(height: 16),
+                    if (!initial)
+                      TextField(
+                        controller: feedback,
+                        enabled: !active,
+                        minLines: 2,
+                        maxLines: 4,
+                        maxLength: 1500,
+                        decoration: InputDecoration(
+                          labelText:
+                              canRun && current.latest?.status == 'completed'
+                              ? 'What happened after trying the steps?'
+                              : 'Additional observations (optional)',
+                          alignLabelWithHint: true,
+                        ),
+                      ),
+                    if (canRun) ...[
+                      attachment(),
+                      const SizedBox(height: 12),
+                      FilledButton.icon(
+                        onPressed: active || picking ? null : diagnose,
+                        icon: const Icon(Icons.auto_awesome),
+                        label: Text(
+                          active
+                              ? 'Diagnosing…'
+                              : initial
+                              ? 'Run diagnosis'
+                              : 'Run another attempt',
+                        ),
+                      ),
+                    ],
+                    if (canResolve)
+                      Padding(
+                        padding: const EdgeInsets.only(top: 8),
+                        child: OutlinedButton.icon(
+                          onPressed: active || picking ? null : resolve,
+                          icon: const Icon(Icons.check_circle_outline),
+                          label: const Text('Mark resolved'),
+                        ),
+                      ),
+                  ],
+                  if ((current?.attempts.length ?? 0) > 1) ...[
+                    const SizedBox(height: 24),
+                    Text(
+                      'Previous attempts',
+                      style: Theme.of(context).textTheme.titleLarge,
+                    ),
+                    const SizedBox(height: 10),
+                    ...current!.attempts.reversed
+                        .skip(1)
+                        .map(
+                          (attempt) => Padding(
+                            padding: const EdgeInsets.only(bottom: 8),
+                            child: Panel(
+                              padding: 0,
+                              child: ExpansionTile(
+                                title: Text('Attempt ${attempt.number}'),
+                                subtitle: Text(
+                                  attempt.status == 'failed'
+                                      ? 'Interrupted or failed'
+                                      : 'Diagnosis available',
+                                ),
+                                children: [AttemptDetails(attempt: attempt)],
+                              ),
+                            ),
+                          ),
+                        ),
+                  ],
+                ],
         ),
       ),
     );

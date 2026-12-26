@@ -6,9 +6,19 @@ import 'package:fixmate_ai/main.dart';
 import 'package:fixmate_ai/session_screen.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:http/http.dart' as http;
+import 'package:http/testing.dart';
 
 class TestApi implements TroubleshootingApi {
   int calls = 0;
+  bool offline = false;
+  bool loseReply = false;
+  bool missing = false;
+
+  void checkOnline() {
+    if (offline) throw const ApiException('No connection.', offline: true);
+  }
+
   String lastFeedback = '';
   String problem = 'The laptop cannot connect to wireless internet.';
   String status = 'draft';
@@ -40,8 +50,10 @@ class TestApi implements TroubleshootingApi {
   });
 
   @override
-  Future<AccountAccess> profile() async =>
-      const AccountAccess('free', false, 5);
+  Future<AccountAccess> profile() async {
+    checkOnline();
+    return const AccountAccess('free', false, 5);
+  }
 
   HistoryFilter lastFilter = const HistoryFilter();
 
@@ -56,12 +68,17 @@ class TestApi implements TroubleshootingApi {
 
   @override
   Future<TroubleshootingSession> create(String id, String problem) async {
+    checkOnline();
     this.problem = problem;
     return snapshot;
   }
 
   @override
-  Future<TroubleshootingSession> get(String id) async => snapshot;
+  Future<TroubleshootingSession> get(String id) async {
+    checkOnline();
+    if (missing) throw const ApiException('Not found.', status: 404);
+    return snapshot;
+  }
 
   @override
   Future<TroubleshootingSession> attempt(
@@ -70,9 +87,12 @@ class TestApi implements TroubleshootingApi {
     String feedback,
     Uint8List? screenshot,
   ) async {
+    checkOnline();
     calls++;
     lastFeedback = feedback;
     status = 'active';
+    if (loseReply) offline = true;
+    checkOnline();
     return snapshot;
   }
 
@@ -216,6 +236,82 @@ void main() {
     await tester.enterText(find.byType(TextField), 'My game app crashes.');
     expect(find.text('My game app crashes.'), findsOneWidget);
     expect(api.calls, 0);
+  });
+
+  testWidgets('offline dashboard recovers with Retry', (tester) async {
+    final api = TestApi()..offline = true;
+    await tester.pumpWidget(
+      FixMateApp(
+        home: Dashboard(api: api, email: '', signOut: () async {}),
+      ),
+    );
+    await tester.pumpAndSettle();
+    expect(find.text("Can't reach FixMate AI"), findsOneWidget);
+    api.offline = false;
+    await tester.tap(find.text('Retry'));
+    await tester.pumpAndSettle();
+    expect(find.text('New diagnosis'), findsOneWidget);
+  });
+
+  testWidgets('Retry after a lost reply never uses another attempt', (
+    tester,
+  ) async {
+    final api = TestApi()..loseReply = true;
+    await tester.pumpWidget(
+      FixMateApp(
+        home: SessionScreen(
+          api: api,
+          access: const AccountAccess('free', false, 5),
+        ),
+      ),
+    );
+    await tester.enterText(find.byType(TextField), api.problem);
+    await tester.ensureVisible(find.text('Run diagnosis'));
+    await tester.tap(find.text('Run diagnosis'));
+    await tester.pumpAndSettle();
+    expect(find.text('Retry'), findsOneWidget);
+    api.offline = false;
+    await tester.tap(find.text('Retry'));
+    await tester.pumpAndSettle();
+    expect(find.text('1 / 5 attempts'), findsOneWidget);
+    expect(api.calls, 1);
+  });
+
+  testWidgets('Retry keeps the typed problem when nothing was saved', (
+    tester,
+  ) async {
+    final api = TestApi()..offline = true;
+    await tester.pumpWidget(
+      FixMateApp(
+        home: SessionScreen(
+          api: api,
+          access: const AccountAccess('free', false, 5),
+        ),
+      ),
+    );
+    await tester.enterText(find.byType(TextField), api.problem);
+    await tester.ensureVisible(find.text('Run diagnosis'));
+    await tester.tap(find.text('Run diagnosis'));
+    await tester.pumpAndSettle();
+    api.offline = false;
+    api.missing = true;
+    await tester.tap(find.text('Retry'));
+    await tester.pumpAndSettle();
+    expect(find.text(api.problem), findsOneWidget);
+    expect(find.text('Run diagnosis'), findsOneWidget);
+    expect(api.calls, 0);
+  });
+
+  test('connection failures are reported as offline', () async {
+    final api = FixMateApi(
+      Uri.parse('https://example.test'),
+      () async => 'token',
+      client: MockClient((_) => throw http.ClientException('down')),
+    );
+    await expectLater(
+      api.profile(),
+      throwsA(predicate((Object error) => isOffline(error))),
+    );
   });
 
   testWidgets('evaluator has the screenshot option', (tester) async {

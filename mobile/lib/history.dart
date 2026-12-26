@@ -11,6 +11,7 @@ class HistoryController extends ChangeNotifier {
   List<SessionSummary> items = [];
   String? after;
   String? error;
+  bool offline = false;
   bool loading = false;
   int _request = 0;
   bool _disposed = false;
@@ -54,6 +55,7 @@ class HistoryController extends ChangeNotifier {
     } on Object catch (failure) {
       if (_disposed || request != _request) return;
       error = errorMessage(failure);
+      offline = isOffline(failure);
     }
     loading = false;
     notifyListeners();
@@ -133,7 +135,9 @@ class HistoryView extends StatelessWidget {
           const SizedBox(height: 10),
           if (controller.loading) const LinearProgressIndicator(minHeight: 2),
           if (controller.error case final error?)
-            ErrorPanel(error, retry: controller.load),
+            controller.offline
+                ? OfflineView(error, retry: controller.load)
+                : ErrorPanel(error, retry: controller.load),
           if (controller.items.isEmpty &&
               !controller.loading &&
               controller.error == null)

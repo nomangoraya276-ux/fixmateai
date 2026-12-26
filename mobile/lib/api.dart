@@ -1,16 +1,24 @@
 import 'dart:async';
 import 'dart:convert';
+import 'dart:io';
 import 'dart:math';
 import 'dart:typed_data';
 
+import 'package:firebase_core/firebase_core.dart';
 import 'package:http/http.dart' as http;
 
 typedef Json = Map<String, dynamic>;
 
 class ApiException implements Exception {
-  const ApiException(this.message);
+  const ApiException(this.message, {this.offline = false, this.status});
   final String message;
+
+  /// True when the server could not be reached, so reconnecting may help.
+  final bool offline;
+  final int? status;
 }
+
+bool isOffline(Object error) => error is ApiException && error.offline;
 
 class AccountAccess {
   const AccountAccess(this.tier, this.screenshotAccess, this.maxAttempts);
@@ -159,6 +167,11 @@ class FixMateApi implements TroubleshootingApi {
 
   void close() => _client.close();
 
+  static const _unreachable = ApiException(
+    'FixMate AI is unreachable. Check your connection and try again.',
+    offline: true,
+  );
+
   Future<Json> _send(
     String method,
     String path, {
@@ -199,17 +212,23 @@ class FixMateApi implements TroubleshootingApi {
         }
         throw ApiException(
           detail ?? 'Request failed (${response.statusCode}). Try again.',
+          offline: response.statusCode >= 502,
+          status: response.statusCode,
         );
       }
       return jsonDecode(utf8.decode(response.bodyBytes)) as Json;
     } on TimeoutException {
       throw const ApiException(
         'The server took too long to respond. Refresh the session to check its status.',
+        offline: true,
       );
     } on http.ClientException {
-      throw const ApiException(
-        'FixMate AI is unreachable. Check your connection and try again.',
-      );
+      throw _unreachable;
+    } on IOException {
+      throw _unreachable;
+    } on FirebaseException catch (failure) {
+      if (failure.code == 'network-request-failed') throw _unreachable;
+      throw const ApiException('Sign in again to continue.');
     } on FormatException {
       throw const ApiException('The server returned an invalid response.');
     }

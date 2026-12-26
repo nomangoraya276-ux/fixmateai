@@ -26,6 +26,7 @@ class _DashboardState extends State<Dashboard> {
   late final history = HistoryController(widget.api);
   List<SessionSummary> recent = [];
   String? error;
+  String? offline;
   bool loading = false;
   int tab = 0;
 
@@ -50,7 +51,10 @@ class _DashboardState extends State<Dashboard> {
     try {
       final access = await widget.api.profile();
       if (!mounted) return;
-      setState(() => account = access);
+      setState(() {
+        account = access;
+        offline = null;
+      });
       final page = await widget.api.history();
       if (!mounted) return;
       setState(() => recent = page.items);
@@ -60,7 +64,12 @@ class _DashboardState extends State<Dashboard> {
         await history.load();
       }
     } on Object catch (failure) {
-      if (mounted) setState(() => error = errorMessage(failure));
+      if (mounted) {
+        setState(() {
+          offline = isOffline(failure) ? errorMessage(failure) : null;
+          if (offline == null) error = errorMessage(failure);
+        });
+      }
     } finally {
       if (mounted) setState(() => loading = false);
     }
@@ -122,13 +131,17 @@ class _DashboardState extends State<Dashboard> {
       child: PageColumn(
         children: [
           if (loading) const LinearProgressIndicator(minHeight: 2),
-          if (error != null) ...[
-            ErrorPanel(error!, retry: load),
-            const SizedBox(height: 14),
+          if (offline case final message?)
+            OfflineView(message, retry: load, busy: loading)
+          else ...[
+            if (error != null) ...[
+              ErrorPanel(error!, retry: load),
+              const SizedBox(height: 14),
+            ],
+            if (tab == 0) ...overview(context),
+            if (tab == 1) HistoryView(controller: history, onOpen: openSession),
+            if (tab == 2) ...planView(context),
           ],
-          if (tab == 0) ...overview(context),
-          if (tab == 1) HistoryView(controller: history, onOpen: openSession),
-          if (tab == 2) ...planView(context),
         ],
       ),
     ),
