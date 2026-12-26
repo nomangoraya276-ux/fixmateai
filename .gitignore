@@ -7,9 +7,8 @@
 **/*.keystore
 **/google-services.json
 **/service-account*.json
-**/dart_defines.json
-**/dart_defines.phone.json
-**/dart_defines.remote.json
+**/dart_defines*.json
+!**/dart_defines.example.json
 *.apk
 firebase-debug.log
 firestore-debug.log
