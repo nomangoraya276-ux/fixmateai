@@ -8,6 +8,7 @@ import 'api.dart';
 import 'report.dart';
 import 'share.dart';
 import 'ui.dart';
+import 'voice.dart';
 
 class SessionScreen extends StatefulWidget {
   const SessionScreen({
@@ -16,11 +17,13 @@ class SessionScreen extends StatefulWidget {
     required this.access,
     this.initialId,
     this.initialProblem,
+    this.voice,
   });
   final TroubleshootingApi api;
   final AccountAccess access;
   final String? initialId;
   final String? initialProblem;
+  final VoiceInput? voice;
 
   @override
   State<SessionScreen> createState() => _SessionScreenState();
@@ -31,6 +34,9 @@ class _SessionScreenState extends State<SessionScreen> {
   late final problem = TextEditingController(text: widget.initialProblem);
   final feedback = TextEditingController();
   final picker = ImagePicker();
+  late final VoiceInput voice = widget.voice ?? DeviceVoice();
+  bool listening = false;
+  int dictation = 0;
   TroubleshootingSession? session;
   Uint8List? screenshot;
   String? screenshotName;
@@ -52,6 +58,7 @@ class _SessionScreenState extends State<SessionScreen> {
   @override
   void dispose() {
     poller?.cancel();
+    if (listening) voice.stop();
     problem.dispose();
     feedback.dispose();
     super.dispose();
@@ -167,6 +174,48 @@ class _SessionScreenState extends State<SessionScreen> {
     }
   }
 
+  Future<void> stopListening() async {
+    setState(() => listening = false);
+    try {
+      await voice.stop();
+    } on Object {
+      // Recognition had already ended.
+    }
+  }
+
+  /// Adds spoken words after what is already typed, so it can still be edited.
+  Future<void> dictate() async {
+    if (listening) return stopListening();
+    final typed = problem.text.trim();
+    final current = ++dictation;
+    setState(() {
+      listening = true;
+      error = null;
+    });
+    var started = false;
+    try {
+      started = await voice.start(
+        onWords: (words) {
+          if (!mounted || current != dictation) return;
+          final text = typed.isEmpty ? words : '$typed $words';
+          problem.text = text.length > 3000 ? text.substring(0, 3000) : text;
+        },
+        onStopped: () {
+          if (mounted && current == dictation) {
+            setState(() => listening = false);
+          }
+        },
+      );
+    } on Object {
+      // Reported below.
+    }
+    if (!mounted || started || current != dictation) return;
+    setState(() {
+      listening = false;
+      error = 'Voice input is not available. Allow microphone access, or type the problem.';
+    });
+  }
+
   Future<void> diagnose() async {
     if (submitting || picking || session?.running == true) return;
     final description = problem.text.trim();
@@ -183,6 +232,10 @@ class _SessionScreenState extends State<SessionScreen> {
       return;
     }
     FocusScope.of(context).unfocus();
+    if (listening) {
+      dictation++;
+      stopListening();
+    }
     setState(() {
       submitting = true;
       error = null;
@@ -372,6 +425,25 @@ class _SessionScreenState extends State<SessionScreen> {
                       decoration: const InputDecoration(
                         labelText: 'What happened?',
                         alignLabelWithHint: true,
+                      ),
+                    ),
+                    Align(
+                      alignment: Alignment.centerLeft,
+                      child: TextButton.icon(
+                        onPressed: active ? null : dictate,
+                        icon: Icon(
+                          listening ? Icons.stop_circle : Icons.mic_none,
+                        ),
+                        label: Text(
+                          listening ? 'Stop listening' : 'Speak instead',
+                        ),
+                      ),
+                    ),
+                    Text(
+                      "Your phone's speech service turns speech into text. Check it before sending.",
+                      style: TextStyle(
+                        color: context.colors.onSurfaceVariant,
+                        fontSize: 12,
                       ),
                     ),
                   ],

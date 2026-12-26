@@ -5,6 +5,7 @@ import 'package:fixmate_ai/report.dart';
 import 'package:fixmate_ai/session_screen.dart';
 import 'package:fixmate_ai/share.dart';
 import 'package:fixmate_ai/theme.dart';
+import 'package:fixmate_ai/voice.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -116,6 +117,21 @@ class TestApi implements TroubleshootingApi {
     status = 'resolved';
     return snapshot;
   }
+}
+
+class TestVoice implements VoiceInput {
+  @override
+  Future<bool> start({
+    required ValueChanged<String> onWords,
+    required VoidCallback onStopped,
+  }) async {
+    onWords('my speaker makes no sound');
+    onStopped();
+    return true;
+  }
+
+  @override
+  Future<void> stop() async {}
 }
 
 void main() {
@@ -443,6 +459,28 @@ void main() {
       api.profile(),
       throwsA(predicate((Object error) => isOffline(error))),
     );
+  });
+
+  testWidgets('spoken words are added and can be edited before sending', (
+    tester,
+  ) async {
+    final api = TestApi();
+    await tester.pumpWidget(
+      FixMateApp(
+        home: SessionScreen(
+          api: api,
+          access: const AccountAccess('free', false, 5),
+          voice: TestVoice(),
+        ),
+      ),
+    );
+    await tester.enterText(find.byType(TextField), 'On my laptop');
+    await tester.tap(find.text('Speak instead'));
+    await tester.pumpAndSettle();
+    expect(find.text('On my laptop my speaker makes no sound'), findsOneWidget);
+    expect(api.calls, 0);
+    await tester.enterText(find.byType(TextField), 'My laptop has no sound.');
+    expect(find.text('My laptop has no sound.'), findsOneWidget);
   });
 
   testWidgets('evaluator has the screenshot option', (tester) async {
