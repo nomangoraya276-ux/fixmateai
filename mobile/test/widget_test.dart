@@ -36,6 +36,7 @@ class TestApi implements TroubleshootingApi {
           'number': number,
           'status': 'completed',
           'feedback': number == 1 ? '' : lastFeedback,
+          'checked_steps': ticked.toList(),
           'events': [
             {
               'message': 'Network evidence check matched zero known codes.',
@@ -81,6 +82,19 @@ class TestApi implements TroubleshootingApi {
   Future<TroubleshootingSession> get(String id) async {
     checkOnline();
     if (missing) throw const ApiException('Not found.', status: 404);
+    return snapshot;
+  }
+
+  Set<int> ticked = {};
+
+  @override
+  Future<TroubleshootingSession> check(
+    String id,
+    int number,
+    Set<int> steps,
+  ) async {
+    checkOnline();
+    ticked = steps;
     return snapshot;
   }
 
@@ -481,6 +495,35 @@ void main() {
     expect(api.calls, 0);
     await tester.enterText(find.byType(TextField), 'My laptop has no sound.');
     expect(find.text('My laptop has no sound.'), findsOneWidget);
+  });
+
+  testWidgets('ticked steps are still ticked after reopening', (tester) async {
+    final api = TestApi()
+      ..calls = 1
+      ..status = 'active';
+    Widget screen(Key key) => FixMateApp(
+      key: key,
+      home: SessionScreen(
+        api: api,
+        access: const AccountAccess('free', false, 5),
+        initialId: 'saved',
+      ),
+    );
+    await tester.pumpWidget(screen(const ValueKey(1)));
+    await tester.pumpAndSettle();
+    await tester.ensureVisible(find.byType(CheckboxListTile));
+    await tester.pumpAndSettle();
+    await tester.tap(find.byType(CheckboxListTile));
+    await tester.pumpAndSettle();
+    expect(api.ticked, {0});
+
+    await tester.pumpWidget(screen(const ValueKey(2)));
+    await tester.pumpAndSettle();
+    await tester.ensureVisible(find.byType(CheckboxListTile));
+    expect(
+      tester.widget<CheckboxListTile>(find.byType(CheckboxListTile)).value,
+      isTrue,
+    );
   });
 
   testWidgets('evaluator has the screenshot option', (tester) async {

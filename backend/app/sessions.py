@@ -104,6 +104,25 @@ class FirestoreSessions:
     def get(self, uid, session_id):
         return public_session(self.read(self.collection(uid).document(session_id)))
 
+    def check(self, uid, session_id, number, checked):
+        reference = self.collection(uid).document(session_id)
+
+        @firestore.transactional
+        def apply(transaction):
+            session = self.read(reference, transaction)
+            attempts = session["attempts"]
+            if number > len(attempts) or "result" not in attempts[number - 1]:
+                raise SessionError(409, "That attempt has no repair steps.")
+            attempt = attempts[number - 1]
+            if any(step >= len(attempt["result"]["steps"]) for step in checked):
+                raise SessionError(422, "That repair step does not exist.")
+            # updated_at stays as it is so ticking a step does not reorder history.
+            attempt["checked_steps"] = sorted(set(checked))
+            transaction.set(reference, session)
+            return public_session(session)
+
+        return apply(self.client.transaction())
+
     def delete(self, uid, session_id):
         reference = self.collection(uid).document(session_id)
 

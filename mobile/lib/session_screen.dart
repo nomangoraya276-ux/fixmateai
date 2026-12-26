@@ -35,6 +35,10 @@ class _SessionScreenState extends State<SessionScreen> {
   final feedback = TextEditingController();
   final picker = ImagePicker();
   late final VoiceInput voice = widget.voice ?? DeviceVoice();
+
+  /// Ticks that are still being saved, by attempt number.
+  final ticks = <int, Set<int>>{};
+  Future<void> saving = Future.value();
   bool listening = false;
   int dictation = 0;
   TroubleshootingSession? session;
@@ -272,6 +276,32 @@ class _SessionScreenState extends State<SessionScreen> {
     }
   }
 
+  Set<int> checkedSteps(Attempt attempt) =>
+      ticks[attempt.number] ?? attempt.checkedSteps;
+
+  void tick(Attempt attempt, int step, bool done) {
+    final next = {...checkedSteps(attempt)};
+    done ? next.add(step) : next.remove(step);
+    setState(() => ticks[attempt.number] = next);
+    // Saves run one after another so an older one cannot win.
+    saving = saving.then((_) async {
+      try {
+        final value = await widget.api.check(id, attempt.number, next);
+        if (mounted && identical(ticks[attempt.number], next)) {
+          ticks.remove(attempt.number);
+          showSession(value);
+        }
+      } on Object {
+        if (mounted && identical(ticks[attempt.number], next)) {
+          setState(() {
+            ticks.remove(attempt.number);
+            error = 'Your tick was not saved. Check your connection.';
+          });
+        }
+      }
+    });
+  }
+
   Future<void> exportReport(TroubleshootingSession value) async {
     try {
       await shareReport(value);
@@ -481,7 +511,14 @@ class _SessionScreenState extends State<SessionScreen> {
                       ),
                     if (current.latest case final latest?) ...[
                       const SizedBox(height: 16),
-                      AttemptPanel(attempt: latest),
+                      AttemptPanel(
+                        key: ValueKey(latest.number),
+                        attempt: latest,
+                        checked: checkedSteps(latest),
+                        onTick: active
+                            ? null
+                            : (step, done) => tick(latest, step, done),
+                      ),
                     ],
                   ],
                   if (canRun || canResolve) ...[
@@ -547,7 +584,16 @@ class _SessionScreenState extends State<SessionScreen> {
                                       ? 'Interrupted or failed'
                                       : 'Diagnosis available',
                                 ),
-                                children: [AttemptDetails(attempt: attempt)],
+                                children: [
+                                  AttemptDetails(
+                                    attempt: attempt,
+                                    checked: checkedSteps(attempt),
+                                    onTick: active
+                                        ? null
+                                        : (step, done) =>
+                                              tick(attempt, step, done),
+                                  ),
+                                ],
                               ),
                             ),
                           ),
@@ -623,21 +669,39 @@ class _SessionScreenState extends State<SessionScreen> {
 }
 
 class AttemptPanel extends StatelessWidget {
-  const AttemptPanel({super.key, required this.attempt});
+  const AttemptPanel({
+    super.key,
+    required this.attempt,
+    required this.checked,
+    required this.onTick,
+  });
   final Attempt attempt;
+  final Set<int> checked;
+  final void Function(int step, bool done)? onTick;
 
   @override
-  Widget build(BuildContext context) =>
-      Panel(padding: 0, child: AttemptDetails(attempt: attempt, primary: true));
+  Widget build(BuildContext context) => Panel(
+    padding: 0,
+    child: AttemptDetails(
+      attempt: attempt,
+      checked: checked,
+      onTick: onTick,
+      primary: true,
+    ),
+  );
 }
 
 class AttemptDetails extends StatelessWidget {
   const AttemptDetails({
     super.key,
     required this.attempt,
+    required this.checked,
+    required this.onTick,
     this.primary = false,
   });
   final Attempt attempt;
+  final Set<int> checked;
+  final void Function(int step, bool done)? onTick;
   final bool primary;
 
   @override
@@ -689,21 +753,15 @@ class AttemptDetails extends StatelessWidget {
                 style: TextStyle(fontWeight: FontWeight.w700),
               ),
               for (var index = 0; index < result.steps.length; index++)
-                Padding(
-                  padding: const EdgeInsets.only(top: 7),
-                  child: Row(
-                    crossAxisAlignment: CrossAxisAlignment.start,
-                    children: [
-                      Text(
-                        '${index + 1}. ',
-                        style: TextStyle(
-                          fontWeight: FontWeight.w700,
-                          color: context.colors.primary,
-                        ),
-                      ),
-                      Expanded(child: Text(result.steps[index])),
-                    ],
-                  ),
+                CheckboxListTile(
+                  value: checked.contains(index),
+                  onChanged: onTick == null
+                      ? null
+                      : (done) => onTick!(index, done ?? false),
+                  controlAffinity: ListTileControlAffinity.leading,
+                  contentPadding: EdgeInsets.zero,
+                  dense: true,
+                  title: Text('${index + 1}. ${result.steps[index]}'),
                 ),
               const SizedBox(height: 14),
               const Text(

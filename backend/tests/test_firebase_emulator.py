@@ -69,6 +69,13 @@ def test_real_firebase_auth_rules_and_transactional_reservation():
         with TestClient(create_app(store)) as client:
             found = client.post("/v1/sessions/search", headers=headers, json={"query": "wi-fi"}).json()
             assert [item["id"] for item in found["items"]] == [session_id]
+            store.account(uid).collection("sessions").document(session_id).update({
+                "attempts": [{"number": 1, "status": "completed", "feedback": "", "events": [],
+                              "result": {"category": "network", "summary": "Test", "steps": ["One"]}}],
+            })
+            ticked = client.put(f"{path}/attempts/1/checklist", headers=headers, json={"checked": [0]})
+            assert ticked.status_code == 200, ticked.text
+            assert client.get(path, headers=headers).json()["attempts"][0]["checked_steps"] == [0]
             spare = f"/v1/sessions/{uuid4()}"
             assert client.put(spare, headers=headers, json={"problem": "Delete this session."}).status_code == 200
             assert client.delete(spare, headers=evaluator_headers).status_code == 404

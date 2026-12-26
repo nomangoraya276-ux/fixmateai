@@ -50,6 +50,10 @@ class AttemptInput(Feedback):
     screenshot: str | None = None
 
 
+class Checklist(BaseModel):
+    checked: list[Annotated[int, Field(ge=0, le=4)]] = Field(max_length=5)
+
+
 def parse_screenshot(encoded: str | None) -> Screenshot | None:
     if encoded is None:
         return None
@@ -197,6 +201,10 @@ def create_app(store=None, agent=None, verify_uid=firebase_uid):
     @api.put("/v1/sessions/{session_id}/attempts/{number}/resolution")
     def resolve(request: Request, session_id: UUID, number: AttemptNumber, body: Feedback, uid: CurrentUser):
         return request.app.state.store.resolve(uid, str(session_id), number, body.feedback)
+
+    @api.put("/v1/sessions/{session_id}/attempts/{number}/checklist")
+    def checklist(request: Request, session_id: UUID, number: AttemptNumber, body: Checklist, uid: CurrentUser):
+        return request.app.state.store.check(uid, str(session_id), number, body.checked)
 
     return api
 

@@ -285,3 +285,22 @@ def test_delete_removes_only_the_owners_finished_session(fixture):
     assert client.get(path, headers=auth()).status_code == 404
     assert client.delete(path, headers=auth()).status_code == 404
     assert not any(session_id in key for key in store.client.docs)
+
+
+def test_ticked_steps_are_saved_for_the_owner_only(fixture):
+    client, _, _ = fixture
+    path = create(client)
+    client.put(f"{path}/attempts/1", headers=auth(), json={})
+    before = client.get(path, headers=auth()).json()
+    checklist = f"{path}/attempts/1/checklist"
+
+    assert client.put(checklist, json={"checked": [0]}).status_code == 401
+    assert client.put(checklist, headers=auth("teacher"), json={"checked": [0]}).status_code == 404
+    assert client.put(checklist, headers=auth(), json={"checked": [1]}).status_code == 422
+    assert client.put(f"{path}/attempts/2/checklist", headers=auth(), json={"checked": []}).status_code == 409
+    assert client.put(checklist, headers=auth(), json={"checked": [0, 0]}).status_code == 200
+
+    after = client.get(path, headers=auth()).json()
+    assert after["attempts"][0]["checked_steps"] == [0]
+    assert after["updated_at"] == before["updated_at"]
+    assert client.put(checklist, headers=auth(), json={"checked": []}).json()["attempts"][0]["checked_steps"] == []

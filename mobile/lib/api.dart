@@ -108,6 +108,7 @@ class Attempt {
       result = json['result'] == null
           ? null
           : DiagnosisResult(json['result'] as Json),
+      checkedSteps = {...(json['checked_steps'] as List? ?? []).cast<int>()},
       events = (json['events'] as List)
           .cast<Json>()
           .map(ActivityEvent.new)
@@ -118,6 +119,7 @@ class Attempt {
   final String feedback;
   final String? failure;
   final DiagnosisResult? result;
+  final Set<int> checkedSteps;
   final List<ActivityEvent> events;
 }
 
@@ -149,6 +151,7 @@ abstract interface class TroubleshootingApi {
   Future<TroubleshootingSession> create(String id, String problem);
   Future<TroubleshootingSession> get(String id);
   Future<void> delete(String id);
+  Future<TroubleshootingSession> check(String id, int number, Set<int> steps);
   Future<TroubleshootingSession> attempt(
     String id,
     int number,
@@ -277,6 +280,19 @@ class FixMateApi implements TroubleshootingApi {
   @override
   Future<TroubleshootingSession> get(String id) async =>
       TroubleshootingSession(await _send('GET', 'sessions/$id'));
+
+  @override
+  Future<TroubleshootingSession> check(
+    String id,
+    int number,
+    Set<int> steps,
+  ) async => TroubleshootingSession(
+    await _send(
+      'PUT',
+      'sessions/$id/attempts/$number/checklist',
+      body: {'checked': steps.toList()..sort()},
+    ),
+  );
 
   @override
   Future<void> delete(String id) async {
