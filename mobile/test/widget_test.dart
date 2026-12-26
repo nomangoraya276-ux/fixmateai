@@ -1,10 +1,10 @@
-import 'dart:typed_data';
-
 import 'package:fixmate_ai/api.dart';
 import 'package:fixmate_ai/dashboard.dart';
 import 'package:fixmate_ai/main.dart';
 import 'package:fixmate_ai/session_screen.dart';
+import 'package:fixmate_ai/share.dart';
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:http/http.dart' as http;
 import 'package:http/testing.dart';
@@ -288,6 +288,41 @@ void main() {
     await tester.tap(find.text('Delete'));
     await tester.pumpAndSettle();
     expect(api.deletions, 1);
+  });
+
+  testWidgets('repair steps can be copied and shared', (tester) async {
+    String? copied;
+    String? shared;
+    tester.binding.defaultBinaryMessenger.setMockMethodCallHandler(
+      SystemChannels.platform,
+      (call) async {
+        if (call.method == 'Clipboard.setData') {
+          copied = (call.arguments as Map)['text'] as String;
+        }
+        return null;
+      },
+    );
+    shareSheet = (params) async => shared = params.text;
+    await tester.pumpWidget(
+      FixMateApp(
+        home: SessionScreen(
+          api: TestApi()
+            ..calls = 1
+            ..status = 'active',
+          access: const AccountAccess('free', false, 5),
+          initialId: 'saved',
+        ),
+      ),
+    );
+    await tester.pumpAndSettle();
+    await tester.ensureVisible(find.text('Copy steps'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Copy steps'));
+    await tester.tap(find.text('Share steps'));
+    await tester.pumpAndSettle();
+    expect(copied, contains('1. Check whether a second device can connect.'));
+    expect(copied, contains('How to verify: Retry your laptop connection.'));
+    expect(shared, copied);
   });
 
   testWidgets('offline dashboard recovers with Retry', (tester) async {

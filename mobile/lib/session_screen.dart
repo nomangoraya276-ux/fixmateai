@@ -5,6 +5,7 @@ import 'package:flutter/material.dart';
 import 'package:image_picker/image_picker.dart';
 
 import 'api.dart';
+import 'share.dart';
 import 'ui.dart';
 
 class SessionScreen extends StatefulWidget {
@@ -621,6 +622,8 @@ class AttemptDetails extends StatelessWidget {
                 style: TextStyle(fontWeight: FontWeight.w700),
               ),
               Text(result.verification),
+              const SizedBox(height: 6),
+              RepairActions(result),
             ],
           ],
           const SizedBox(height: 16),
