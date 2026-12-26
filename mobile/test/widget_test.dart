@@ -43,9 +43,16 @@ class TestApi implements TroubleshootingApi {
   Future<AccountAccess> profile() async =>
       const AccountAccess('free', false, 5);
 
+  HistoryFilter lastFilter = const HistoryFilter();
+
   @override
-  Future<HistoryPage> history({String? after}) async =>
-      HistoryPage({'items': [], 'next_cursor': null});
+  Future<HistoryPage> history({
+    String? after,
+    HistoryFilter filter = const HistoryFilter(),
+  }) async {
+    lastFilter = filter;
+    return HistoryPage({'items': [], 'next_cursor': null});
+  }
 
   @override
   Future<TroubleshootingSession> create(String id, String problem) async {
@@ -165,6 +172,29 @@ void main() {
       expect(api.status, 'resolved');
     },
   );
+
+  testWidgets('history filters ask the server for matching sessions', (
+    tester,
+  ) async {
+    final api = TestApi();
+    await tester.pumpWidget(
+      FixMateApp(
+        home: Dashboard(api: api, email: '', signOut: () async {}),
+      ),
+    );
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('History'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.widgetWithText(ChoiceChip, 'Software'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.widgetWithText(ChoiceChip, 'Unresolved'));
+    await tester.pumpAndSettle();
+    expect(api.lastFilter.toJson(), {
+      'category': 'software',
+      'status': 'unresolved',
+    });
+    expect(find.text('No sessions match your choices.'), findsOneWidget);
+  });
 
   testWidgets('evaluator has the screenshot option', (tester) async {
     await tester.pumpWidget(

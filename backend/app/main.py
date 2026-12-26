@@ -4,7 +4,7 @@ import io
 import logging
 import os
 from contextlib import asynccontextmanager
-from typing import Annotated
+from typing import Annotated, Literal
 from uuid import UUID
 
 import firebase_admin
@@ -31,6 +31,12 @@ AttemptNumber = Annotated[int, Path(ge=1, le=MAX_ATTEMPTS)]
 class NewSession(BaseModel):
     model_config = ConfigDict(str_strip_whitespace=True)
     problem: str = Field(min_length=10, max_length=3000)
+
+
+class HistorySearch(BaseModel):
+    category: Literal["network", "software", "operating_system"] | None = None
+    status: Literal["resolved", "unresolved"] | None = None
+    after: UUID | None = None
 
 
 class Feedback(BaseModel):
@@ -121,6 +127,12 @@ def create_app(store=None, agent=None, verify_uid=firebase_uid):
     @api.get("/v1/sessions")
     def history(request: Request, uid: CurrentUser, after: UUID | None = None):
         return request.app.state.store.history(uid, str(after) if after else None)
+
+    @api.post("/v1/sessions/search")
+    def search(request: Request, body: HistorySearch, uid: CurrentUser):
+        return request.app.state.store.history(
+            uid, str(body.after) if body.after else None, body.category, body.status
+        )
 
     @api.put("/v1/sessions/{session_id}")
     def create(request: Request, session_id: UUID, body: NewSession, uid: CurrentUser):

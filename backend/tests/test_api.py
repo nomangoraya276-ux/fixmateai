@@ -214,3 +214,39 @@ def test_history_pages_keep_session_ownership(fixture):
     second = client.get("/v1/sessions", headers=auth(), params={"after": first["next_cursor"]}).json()
     assert len(second["items"]) == 1
     assert second["next_cursor"] is None
+
+
+def save(store, problem, category=None, status="active", user="student"):
+    session_id = str(uuid4())
+    store.create(user, session_id, problem)
+    stored = store.client.docs["accounts", user, "sessions", session_id]
+    stored["status"] = status
+    if category:
+        stored["attempts"] = [{"number": 1, "status": "completed", "feedback": "", "events": [],
+                               "result": {"category": category, "summary": f"About {problem}"}}]
+    return session_id
+
+
+def search(client, user="student", **body):
+    response = client.post("/v1/sessions/search", headers=auth(user), json=body)
+    assert response.status_code == 200, response.text
+    return response.json()
+
+
+def test_history_filters_cover_every_page_and_only_the_owner(fixture):
+    client, store, _ = fixture
+    oldest = save(store, "Old printer software fault", "software", "resolved")
+    for index in range(31):
+        save(store, f"Network issue {index}", "network")
+    draft = save(store, "Nothing diagnosed yet", status="draft")
+    save(store, "Teacher software fault", "software", "resolved", "teacher")
+
+    assert [item["id"] for item in search(client, category="software")["items"]] == [oldest]
+    assert [item["id"] for item in search(client, status="resolved")["items"]] == [oldest]
+    assert search(client, category="software", status="unresolved")["items"] == []
+    first = search(client, category="network")
+    second = search(client, category="network", after=first["next_cursor"])
+    assert (len(first["items"]), len(second["items"]), second["next_cursor"]) == (30, 1, None)
+    assert search(client, status="unresolved")["items"][0]["id"] == draft
+    assert client.post("/v1/sessions/search", json={}).status_code == 401
+    assert client.post("/v1/sessions/search", headers=auth(), json={"status": "x"}).status_code == 422

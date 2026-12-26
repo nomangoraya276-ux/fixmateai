@@ -40,6 +40,19 @@ class SessionSummary {
   final int attemptCount;
 }
 
+class HistoryFilter {
+  const HistoryFilter({this.category, this.status});
+  final String? category;
+  final String? status;
+
+  bool get isEmpty => category == null && status == null;
+
+  Json toJson() => {
+    if (category != null) 'category': category,
+    if (status != null) 'status': status,
+  };
+}
+
 class HistoryPage {
   HistoryPage(Json json)
     : items = (json['items'] as List)
@@ -117,7 +130,10 @@ class TroubleshootingSession {
 
 abstract interface class TroubleshootingApi {
   Future<AccountAccess> profile();
-  Future<HistoryPage> history({String? after});
+  Future<HistoryPage> history({
+    String? after,
+    HistoryFilter filter = const HistoryFilter(),
+  });
   Future<TroubleshootingSession> create(String id, String problem);
   Future<TroubleshootingSession> get(String id);
   Future<TroubleshootingSession> attempt(
@@ -165,6 +181,8 @@ class FixMateApi implements TroubleshootingApi {
       final response =
           await (method == 'GET'
                   ? _client.get(uri, headers: headers)
+                  : method == 'POST'
+                  ? _client.post(uri, headers: headers, body: jsonEncode(body))
                   : _client.put(uri, headers: headers, body: jsonEncode(body)))
               .timeout(
                 path.contains('/attempts/') && !path.endsWith('/resolution')
@@ -208,8 +226,18 @@ class FixMateApi implements TroubleshootingApi {
   }
 
   @override
-  Future<HistoryPage> history({String? after}) async =>
-      HistoryPage(await _send('GET', 'sessions', after: after));
+  Future<HistoryPage> history({
+    String? after,
+    HistoryFilter filter = const HistoryFilter(),
+  }) async => HistoryPage(
+    filter.isEmpty
+        ? await _send('GET', 'sessions', after: after)
+        : await _send(
+            'POST',
+            'sessions/search',
+            body: {...filter.toJson(), 'after': ?after},
+          ),
+  );
 
   @override
   Future<TroubleshootingSession> create(String id, String problem) async =>

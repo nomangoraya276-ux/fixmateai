@@ -39,6 +39,13 @@ def release_expired(session: dict, timestamp: datetime) -> None:
     session["status"] = "exhausted" if len(session["attempts"]) == MAX_ATTEMPTS else "active"
 
 
+def latest_category(session: dict) -> str | None:
+    for attempt in reversed(session["attempts"]):
+        if "result" in attempt:
+            return attempt["result"]["category"]
+    return None
+
+
 def public_session(session: dict) -> dict:
     return {key: value for key, value in session.items() if key != "lease_until"}
 
@@ -89,7 +96,7 @@ class FirestoreSessions:
     def get(self, uid, session_id):
         return public_session(self.read(self.collection(uid).document(session_id)))
 
-    def history(self, uid, after=None):
+    def history(self, uid, after=None, category=None, status=None):
         sessions = self.collection(uid)
         query = sessions.order_by("updated_at", direction=Query.DESCENDING)
         if after:
@@ -97,17 +104,24 @@ class FirestoreSessions:
             if not cursor.exists:
                 raise SessionError(404, "The history cursor is no longer available.")
             query = query.start_after(cursor)
-        snapshots = list(query.limit(31).stream())
-        summaries = []
-        for snapshot in snapshots[:30]:
+        if category is None and status is None:
+            query = query.limit(31)
+        items = []
+        for snapshot in query.stream():
             session = snapshot.to_dict()
             release_expired(session, now())
-            summaries.append({
+            if category is not None and latest_category(session) != category:
+                continue
+            if status is not None and (session["status"] == "resolved") != (status == "resolved"):
+                continue
+            items.append({
                 "id": snapshot.id, "title": session["problem"][:100],
                 "status": session["status"], "updated_at": session["updated_at"],
                 "attempt_count": len(session["attempts"]),
             })
-        return {"items": summaries, "next_cursor": snapshots[29].id if len(snapshots) > 30 else None}
+            if len(items) > 30:
+                break
+        return {"items": items[:30], "next_cursor": items[29]["id"] if len(items) > 30 else None}
 
     def reserve(self, uid, session_id, number, feedback, has_screenshot):
         reference = self.collection(uid).document(session_id)

@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 
 import 'api.dart';
+import 'history.dart';
 import 'session_screen.dart';
 import 'ui.dart';
 
@@ -21,8 +22,8 @@ class Dashboard extends StatefulWidget {
 
 class _DashboardState extends State<Dashboard> {
   AccountAccess? account;
-  List<SessionSummary> history = [];
-  String? after;
+  late final history = HistoryController(widget.api);
+  List<SessionSummary> recent = [];
   String? error;
   bool loading = false;
   int tab = 0;
@@ -33,31 +34,30 @@ class _DashboardState extends State<Dashboard> {
     load();
   }
 
-  Future<void> load({bool more = false}) async {
+  @override
+  void dispose() {
+    history.dispose();
+    super.dispose();
+  }
+
+  Future<void> load() async {
     if (loading) return;
     setState(() {
       loading = true;
       error = null;
     });
     try {
-      if (!more) {
-        final access = await widget.api.profile();
-        if (!mounted) return;
-        setState(() => account = access);
-      }
-      final page = await widget.api.history(after: more ? after : null);
+      final access = await widget.api.profile();
       if (!mounted) return;
-      setState(() {
-        history = more
-            ? [
-                ...history,
-                ...page.items.where(
-                  (item) => !history.any((entry) => entry.id == item.id),
-                ),
-              ]
-            : page.items;
-        after = page.nextCursor;
-      });
+      setState(() => account = access);
+      final page = await widget.api.history();
+      if (!mounted) return;
+      setState(() => recent = page.items);
+      if (history.filter.isEmpty) {
+        history.show(page);
+      } else {
+        await history.load();
+      }
     } on Object catch (failure) {
       if (mounted) setState(() => error = errorMessage(failure));
     } finally {
@@ -101,7 +101,7 @@ class _DashboardState extends State<Dashboard> {
       ),
       actions: [
         IconButton(
-          onPressed: loading ? null : () => load(),
+          onPressed: loading ? null : load,
           icon: const Icon(Icons.refresh),
           tooltip: 'Refresh',
         ),
@@ -118,11 +118,11 @@ class _DashboardState extends State<Dashboard> {
         children: [
           if (loading) const LinearProgressIndicator(minHeight: 2),
           if (error != null) ...[
-            ErrorPanel(error!, retry: () => load()),
+            ErrorPanel(error!, retry: load),
             const SizedBox(height: 14),
           ],
           if (tab == 0) ...overview(context),
-          if (tab == 1) ...historyView(context),
+          if (tab == 1) HistoryView(controller: history, onOpen: openSession),
           if (tab == 2) ...planView(context),
         ],
       ),
@@ -202,57 +202,19 @@ class _DashboardState extends State<Dashboard> {
             style: Theme.of(context).textTheme.titleLarge,
           ),
         ),
-        if (history.isNotEmpty)
+        if (recent.isNotEmpty)
           TextButton(
             onPressed: () => setState(() => tab = 1),
             child: const Text('View history'),
           ),
       ],
     ),
-    if (history.isEmpty && account != null)
+    if (recent.isEmpty && account != null)
       const Panel(child: Text('Your diagnoses will appear here.')),
-    ...history.take(3).map(sessionTile),
+    ...recent
+        .take(3)
+        .map((item) => SessionTile(item, onTap: () => openSession(item.id))),
   ];
-
-  List<Widget> historyView(BuildContext context) => [
-    Text(
-      'Troubleshooting history',
-      style: Theme.of(context).textTheme.headlineSmall,
-    ),
-    const SizedBox(height: 14),
-    if (history.isEmpty && account != null)
-      const Panel(child: Text('No troubleshooting sessions yet.')),
-    ...history.map(sessionTile),
-    if (after != null)
-      OutlinedButton(
-        onPressed: loading ? null : () => load(more: true),
-        child: const Text('Load more sessions'),
-      ),
-  ];
-
-  Widget sessionTile(SessionSummary item) => Padding(
-    padding: const EdgeInsets.only(bottom: 8),
-    child: Card(
-      margin: EdgeInsets.zero,
-      elevation: 0,
-      color: Colors.white,
-      shape: RoundedRectangleBorder(
-        borderRadius: BorderRadius.circular(16),
-        side: const BorderSide(color: line),
-      ),
-      clipBehavior: Clip.antiAlias,
-      child: ListTile(
-        contentPadding: const EdgeInsets.symmetric(horizontal: 14, vertical: 4),
-        leading: const Icon(Icons.receipt_long_outlined, color: teal),
-        title: Text(item.title, maxLines: 2, overflow: TextOverflow.ellipsis),
-        subtitle: Text(
-          '${statusLabel(item.status)} · ${item.attemptCount} attempts · ${MaterialLocalizations.of(context).formatShortDate(item.updatedAt.toLocal())}',
-        ),
-        trailing: const Icon(Icons.chevron_right),
-        onTap: () => openSession(item.id),
-      ),
-    ),
-  );
 
   List<Widget> planView(BuildContext context) => [
     Text('Plan and access', style: Theme.of(context).textTheme.headlineSmall),
