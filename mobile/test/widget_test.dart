@@ -196,6 +196,28 @@ void main() {
     expect(find.text('No sessions match your choices.'), findsOneWidget);
   });
 
+  testWidgets('a quick-start template fills an editable problem', (
+    tester,
+  ) async {
+    final api = TestApi();
+    await tester.pumpWidget(
+      FixMateApp(
+        home: Dashboard(api: api, email: '', signOut: () async {}),
+      ),
+    );
+    await tester.pumpAndSettle();
+    await tester.ensureVisible(find.text('App keeps crashing'));
+    await tester.tap(find.text('App keeps crashing'));
+    await tester.pumpAndSettle();
+    expect(
+      find.text('An app keeps crashing or closing by itself.'),
+      findsOneWidget,
+    );
+    await tester.enterText(find.byType(TextField), 'My game app crashes.');
+    expect(find.text('My game app crashes.'), findsOneWidget);
+    expect(api.calls, 0);
+  });
+
   testWidgets('evaluator has the screenshot option', (tester) async {
     await tester.pumpWidget(
       FixMateApp(

@@ -3,6 +3,7 @@ import 'package:flutter/material.dart';
 import 'api.dart';
 import 'history.dart';
 import 'session_screen.dart';
+import 'templates.dart';
 import 'ui.dart';
 
 class Dashboard extends StatefulWidget {
@@ -65,13 +66,17 @@ class _DashboardState extends State<Dashboard> {
     }
   }
 
-  Future<void> openSession([String? id]) async {
+  Future<void> openSession([String? id, String? problem]) async {
     final access = account;
     if (access == null) return;
     await Navigator.of(context).push(
       MaterialPageRoute<void>(
-        builder: (_) =>
-            SessionScreen(api: widget.api, access: access, initialId: id),
+        builder: (_) => SessionScreen(
+          api: widget.api,
+          access: access,
+          initialId: id,
+          initialProblem: problem,
+        ),
       ),
     );
     if (mounted) await load();
@@ -192,6 +197,21 @@ class _DashboardState extends State<Dashboard> {
           ScopeItem(Icons.computer_outlined, 'Operating system'),
         ],
       ),
+    ),
+    const SizedBox(height: 22),
+    Text('Quick start', style: Theme.of(context).textTheme.titleLarge),
+    const SizedBox(height: 8),
+    Wrap(
+      spacing: 8,
+      children: [
+        for (final template in quickTemplates.entries)
+          ActionChip(
+            label: Text(template.key),
+            onPressed: account == null
+                ? null
+                : () => openSession(null, template.value),
+          ),
+      ],
     ),
     const SizedBox(height: 22),
     Row(

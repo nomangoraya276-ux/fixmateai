@@ -13,10 +13,12 @@ class SessionScreen extends StatefulWidget {
     required this.api,
     required this.access,
     this.initialId,
+    this.initialProblem,
   });
   final TroubleshootingApi api;
   final AccountAccess access;
   final String? initialId;
+  final String? initialProblem;
 
   @override
   State<SessionScreen> createState() => _SessionScreenState();
@@ -24,7 +26,7 @@ class SessionScreen extends StatefulWidget {
 
 class _SessionScreenState extends State<SessionScreen> {
   late final String id = widget.initialId ?? newSessionId();
-  final problem = TextEditingController();
+  late final problem = TextEditingController(text: widget.initialProblem);
   final feedback = TextEditingController();
   final picker = ImagePicker();
   TroubleshootingSession? session;
