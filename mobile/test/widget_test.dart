@@ -80,6 +80,14 @@ class TestApi implements TroubleshootingApi {
     return snapshot;
   }
 
+  int deletions = 0;
+
+  @override
+  Future<void> delete(String id) async {
+    checkOnline();
+    deletions++;
+  }
+
   @override
   Future<TroubleshootingSession> attempt(
     String id,
@@ -256,6 +264,30 @@ void main() {
       'category': 'network',
       'query': 'printer',
     });
+  });
+
+  testWidgets('deleting a session needs confirmation', (tester) async {
+    final api = TestApi()..status = 'active';
+    await tester.pumpWidget(
+      FixMateApp(
+        home: SessionScreen(
+          api: api,
+          access: const AccountAccess('free', false, 5),
+          initialId: 'saved',
+        ),
+      ),
+    );
+    await tester.pumpAndSettle();
+    await tester.tap(find.byTooltip('Delete session'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Cancel'));
+    await tester.pumpAndSettle();
+    expect(api.deletions, 0);
+    await tester.tap(find.byTooltip('Delete session'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Delete'));
+    await tester.pumpAndSettle();
+    expect(api.deletions, 1);
   });
 
   testWidgets('offline dashboard recovers with Retry', (tester) async {

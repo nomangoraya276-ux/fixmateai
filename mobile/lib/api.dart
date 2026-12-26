@@ -146,6 +146,7 @@ abstract interface class TroubleshootingApi {
   });
   Future<TroubleshootingSession> create(String id, String problem);
   Future<TroubleshootingSession> get(String id);
+  Future<void> delete(String id);
   Future<TroubleshootingSession> attempt(
     String id,
     int number,
@@ -194,16 +195,20 @@ class FixMateApi implements TroubleshootingApi {
         if (body != null) 'Content-Type': 'application/json',
       };
       final response =
-          await (method == 'GET'
-                  ? _client.get(uri, headers: headers)
-                  : method == 'POST'
-                  ? _client.post(uri, headers: headers, body: jsonEncode(body))
-                  : _client.put(uri, headers: headers, body: jsonEncode(body)))
-              .timeout(
-                path.contains('/attempts/') && !path.endsWith('/resolution')
-                    ? const Duration(seconds: 150)
-                    : const Duration(seconds: 20),
-              );
+          await switch (method) {
+            'GET' => _client.get(uri, headers: headers),
+            'DELETE' => _client.delete(uri, headers: headers),
+            'POST' => _client.post(
+              uri,
+              headers: headers,
+              body: jsonEncode(body),
+            ),
+            _ => _client.put(uri, headers: headers, body: jsonEncode(body)),
+          }.timeout(
+            path.contains('/attempts/') && !path.endsWith('/resolution')
+                ? const Duration(seconds: 150)
+                : const Duration(seconds: 20),
+          );
       if (response.statusCode >= 400) {
         String? detail;
         try {
@@ -218,6 +223,7 @@ class FixMateApi implements TroubleshootingApi {
           status: response.statusCode,
         );
       }
+      if (response.statusCode == 204) return {};
       return jsonDecode(utf8.decode(response.bodyBytes)) as Json;
     } on TimeoutException {
       throw const ApiException(
@@ -269,6 +275,11 @@ class FixMateApi implements TroubleshootingApi {
   @override
   Future<TroubleshootingSession> get(String id) async =>
       TroubleshootingSession(await _send('GET', 'sessions/$id'));
+
+  @override
+  Future<void> delete(String id) async {
+    await _send('DELETE', 'sessions/$id');
+  }
 
   @override
   Future<TroubleshootingSession> attempt(

@@ -76,6 +76,9 @@ class MemoryDatabase:
     def set(self, reference, data):
         self.docs[reference.path] = deepcopy(data)
 
+    def delete(self, reference):
+        del self.docs[reference.path]
+
 
 class RecordedAgent:
     def __init__(self):
@@ -264,3 +267,21 @@ def test_history_search_covers_every_page_and_only_the_owner(fixture):
     assert search(client, query="printer", category="network")["items"] == []
     assert len(search(client, query="network issue")["items"]) == 30
     assert client.post("/v1/sessions/search", headers=auth(), json={"query": "x" * 201}).status_code == 422
+
+
+def test_delete_removes_only_the_owners_finished_session(fixture):
+    client, store, _ = fixture
+    session_id = save(store, "Printer is offline", "network")
+    path = f"/v1/sessions/{session_id}"
+    assert client.delete(path).status_code == 401
+    assert client.delete(path, headers=auth("teacher")).status_code == 404
+    assert client.get(path, headers=auth()).status_code == 200
+
+    store.reserve("student", session_id, 2, "Still offline", False)
+    assert client.delete(path, headers=auth()).status_code == 409
+    store.finish("student", session_id, 2)
+
+    assert client.delete(path, headers=auth()).status_code == 204
+    assert client.get(path, headers=auth()).status_code == 404
+    assert client.delete(path, headers=auth()).status_code == 404
+    assert not any(session_id in key for key in store.client.docs)

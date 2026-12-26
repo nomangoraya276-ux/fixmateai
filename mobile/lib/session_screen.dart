@@ -217,6 +217,41 @@ class _SessionScreenState extends State<SessionScreen> {
     }
   }
 
+  Future<void> delete() async {
+    final confirmed = await showDialog<bool>(
+      context: context,
+      builder: (context) => AlertDialog(
+        title: const Text('Delete this session?'),
+        content: const Text(
+          'Its problem, attempts and feedback are removed for good.',
+        ),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.pop(context, false),
+            child: const Text('Cancel'),
+          ),
+          FilledButton(
+            onPressed: () => Navigator.pop(context, true),
+            child: const Text('Delete'),
+          ),
+        ],
+      ),
+    );
+    if (confirmed != true || !mounted || submitting) return;
+    setState(() {
+      submitting = true;
+      error = null;
+    });
+    try {
+      await widget.api.delete(id);
+      if (mounted) Navigator.of(context).pop();
+    } on Object catch (failure) {
+      if (mounted) showFailure(failure);
+    } finally {
+      if (mounted) setState(() => submitting = false);
+    }
+  }
+
   Future<void> resolve() async {
     final latest = session?.latest;
     if (latest == null || submitting || picking) return;
@@ -274,6 +309,12 @@ class _SessionScreenState extends State<SessionScreen> {
               onPressed: reading ? null : () => refresh(),
               icon: const Icon(Icons.refresh),
               tooltip: 'Refresh session',
+            ),
+          if (current != null)
+            IconButton(
+              onPressed: active ? null : delete,
+              icon: const Icon(Icons.delete_outline),
+              tooltip: 'Delete session',
             ),
         ],
       ),

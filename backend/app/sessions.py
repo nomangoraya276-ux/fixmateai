@@ -104,6 +104,18 @@ class FirestoreSessions:
     def get(self, uid, session_id):
         return public_session(self.read(self.collection(uid).document(session_id)))
 
+    def delete(self, uid, session_id):
+        reference = self.collection(uid).document(session_id)
+
+        @firestore.transactional
+        def apply(transaction):
+            # Attempts, events and feedback all live in this one document.
+            if self.read(reference, transaction)["status"] == "running":
+                raise SessionError(409, "Wait for the diagnosis to finish before deleting.")
+            transaction.delete(reference)
+
+        apply(self.client.transaction())
+
     def history(self, uid, after=None, category=None, status=None, text=""):
         text = text.casefold()
         sessions = self.collection(uid)

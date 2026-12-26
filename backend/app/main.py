@@ -144,6 +144,10 @@ def create_app(store=None, agent=None, verify_uid=firebase_uid):
     def get(request: Request, session_id: UUID, uid: CurrentUser):
         return request.app.state.store.get(uid, str(session_id))
 
+    @api.delete("/v1/sessions/{session_id}", status_code=204)
+    def delete(request: Request, session_id: UUID, uid: CurrentUser):
+        request.app.state.store.delete(uid, str(session_id))
+
     def execute(request, uid, session_id, number, body):
         sessions = request.app.state.store
         if body.screenshot is not None and sessions.tier(uid) == "free":
