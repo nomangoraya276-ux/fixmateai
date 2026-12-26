@@ -6,6 +6,7 @@ import 'package:flutter/material.dart';
 import 'api.dart';
 import 'auth_screen.dart';
 import 'dashboard.dart';
+import 'theme.dart';
 import 'ui.dart';
 
 Future<void> main() async {
@@ -52,19 +53,33 @@ Future<void> main() async {
       );
     }
   }
-  runApp(FixMateApp(home: home));
+  runApp(FixMateApp(home: home, theme: await ThemeController.load()));
 }
 
-class FixMateApp extends StatelessWidget {
-  const FixMateApp({super.key, required this.home});
+class FixMateApp extends StatefulWidget {
+  const FixMateApp({super.key, required this.home, this.theme});
   final Widget home;
+  final ThemeController? theme;
 
   @override
-  Widget build(BuildContext context) => MaterialApp(
-    title: 'FixMate AI',
-    debugShowCheckedModeBanner: false,
-    theme: fixMateTheme(),
-    home: home,
+  State<FixMateApp> createState() => _FixMateAppState();
+}
+
+class _FixMateAppState extends State<FixMateApp> {
+  late final theme = widget.theme ?? ThemeController();
+
+  @override
+  Widget build(BuildContext context) => ValueListenableBuilder(
+    valueListenable: theme,
+    builder: (context, mode, _) => MaterialApp(
+      title: 'FixMate AI',
+      debugShowCheckedModeBanner: false,
+      theme: fixMateTheme(),
+      darkTheme: fixMateTheme(Brightness.dark),
+      themeMode: mode,
+      builder: (context, child) => ThemeScope(controller: theme, child: child!),
+      home: widget.home,
+    ),
   );
 }
 

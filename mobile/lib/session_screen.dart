@@ -341,9 +341,9 @@ class _SessionScreenState extends State<SessionScreen> {
                       style: Theme.of(context).textTheme.headlineSmall,
                     ),
                     const SizedBox(height: 8),
-                    const Text(
+                    Text(
                       'Include your device or OS, the symptoms and any error message.',
-                      style: TextStyle(color: muted),
+                      style: TextStyle(color: context.colors.onSurfaceVariant),
                     ),
                     const SizedBox(height: 16),
                     TextField(
@@ -480,7 +480,7 @@ class _SessionScreenState extends State<SessionScreen> {
               widget.access.screenshotAccess
                   ? Icons.image_outlined
                   : Icons.lock_outline,
-              color: teal,
+              color: context.colors.primary,
             ),
             const SizedBox(width: 9),
             const Expanded(
@@ -497,7 +497,7 @@ class _SessionScreenState extends State<SessionScreen> {
           widget.access.screenshotAccess
               ? 'Optional. Crop out passwords or other private information before attaching.'
               : 'Available on Premium and evaluator plans.',
-          style: const TextStyle(color: muted),
+          style: TextStyle(color: context.colors.onSurfaceVariant),
         ),
         if (widget.access.screenshotAccess)
           Row(
@@ -607,9 +607,9 @@ class AttemptDetails extends StatelessWidget {
                     children: [
                       Text(
                         '${index + 1}. ',
-                        style: const TextStyle(
+                        style: TextStyle(
                           fontWeight: FontWeight.w700,
-                          color: teal,
+                          color: context.colors.primary,
                         ),
                       ),
                       Expanded(child: Text(result.steps[index])),
@@ -638,7 +638,7 @@ class AttemptDetails extends StatelessWidget {
               child: Row(
                 crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
-                  const Icon(Icons.circle, size: 7, color: teal),
+                  Icon(Icons.circle, size: 7, color: context.colors.primary),
                   const SizedBox(width: 8),
                   Expanded(
                     child: Text(
@@ -651,7 +651,10 @@ class AttemptDetails extends StatelessWidget {
                     MaterialLocalizations.of(context).formatTimeOfDay(
                       TimeOfDay.fromDateTime(event.at.toLocal()),
                     ),
-                    style: const TextStyle(fontSize: 11, color: muted),
+                    style: TextStyle(
+                      fontSize: 11,
+                      color: context.colors.onSurfaceVariant,
+                    ),
                   ),
                 ],
               ),

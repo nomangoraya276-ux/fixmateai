@@ -3,6 +3,7 @@ import 'package:flutter/material.dart';
 import 'api.dart';
 import 'history.dart';
 import 'session_screen.dart';
+import 'theme.dart';
 import 'templates.dart';
 import 'ui.dart';
 
@@ -119,6 +120,7 @@ class _DashboardState extends State<Dashboard> {
           icon: const Icon(Icons.refresh),
           tooltip: 'Refresh',
         ),
+        const ThemeMenu(),
         IconButton(
           onPressed: logout,
           icon: const Icon(Icons.logout_outlined),
@@ -315,7 +317,7 @@ class ScopeItem extends StatelessWidget {
   Widget build(BuildContext context) => Row(
     mainAxisSize: MainAxisSize.min,
     children: [
-      Icon(icon, size: 19, color: teal),
+      Icon(icon, size: 19, color: context.colors.primary),
       const SizedBox(width: 6),
       Text(text),
     ],

@@ -1,27 +1,35 @@
 import 'package:flutter/material.dart';
 
-const ink = Color(0xff142535);
 const navy = Color(0xff142d3e);
-const teal = Color(0xff086a60);
 const mint = Color(0xffc7f4dc);
-const canvas = Color(0xfff4f7f5);
-const line = Color(0xffdee7e3);
-const muted = Color(0xff50636c);
 
-ThemeData fixMateTheme() {
-  final scheme = ColorScheme.fromSeed(seedColor: teal).copyWith(
-    primary: teal,
-    onPrimary: Colors.white,
-    surface: Colors.white,
-    onSurface: ink,
-    secondaryContainer: mint,
-    onSecondaryContainer: ink,
-  );
+extension ThemeColors on BuildContext {
+  ColorScheme get colors => Theme.of(this).colorScheme;
+}
+
+ThemeData fixMateTheme([Brightness brightness = Brightness.light]) {
+  final dark = brightness == Brightness.dark;
+  const teal = Color(0xff086a60);
+  final canvas = Color(dark ? 0xff0e171e : 0xfff4f7f5);
+  final ink = Color(dark ? 0xffe6eef1 : 0xff142535);
+  final line = Color(dark ? 0xff2b3b45 : 0xffdee7e3);
+  final scheme = ColorScheme.fromSeed(seedColor: teal, brightness: brightness)
+      .copyWith(
+        primary: dark ? const Color(0xff6fd6c2) : teal,
+        onPrimary: dark ? const Color(0xff00332c) : Colors.white,
+        surface: dark ? const Color(0xff16222b) : Colors.white,
+        onSurface: ink,
+        onSurfaceVariant: Color(dark ? 0xffa9bcc4 : 0xff50636c),
+        outlineVariant: line,
+        surfaceContainerLow: canvas,
+        secondaryContainer: dark ? const Color(0xff17463f) : mint,
+        onSecondaryContainer: ink,
+      );
   return ThemeData(
     useMaterial3: true,
     colorScheme: scheme,
     scaffoldBackgroundColor: canvas,
-    appBarTheme: const AppBarTheme(
+    appBarTheme: AppBarTheme(
       centerTitle: false,
       backgroundColor: canvas,
       foregroundColor: ink,
@@ -29,11 +37,11 @@ ThemeData fixMateTheme() {
     ),
     inputDecorationTheme: InputDecorationTheme(
       filled: true,
-      fillColor: Colors.white,
+      fillColor: scheme.surface,
       border: OutlineInputBorder(borderRadius: BorderRadius.circular(14)),
       enabledBorder: OutlineInputBorder(
         borderRadius: BorderRadius.circular(14),
-        borderSide: const BorderSide(color: line),
+        borderSide: BorderSide(color: line),
       ),
     ),
     filledButtonTheme: FilledButtonThemeData(
@@ -52,11 +60,11 @@ class Panel extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) => Material(
-    color: Colors.white,
+    color: context.colors.surface,
     clipBehavior: Clip.antiAlias,
     shape: RoundedRectangleBorder(
       borderRadius: BorderRadius.circular(20),
-      side: const BorderSide(color: line),
+      side: BorderSide(color: context.colors.outlineVariant),
     ),
     child: Padding(padding: EdgeInsets.all(padding), child: child),
   );
@@ -87,10 +95,14 @@ class BrandMark extends StatelessWidget {
     width: 45,
     height: 45,
     decoration: BoxDecoration(
-      color: mint,
+      color: context.colors.secondaryContainer,
       borderRadius: BorderRadius.circular(14),
     ),
-    child: const Icon(Icons.build_circle_outlined, color: teal, size: 27),
+    child: Icon(
+      Icons.build_circle_outlined,
+      color: context.colors.primary,
+      size: 27,
+    ),
   );
 }
 
@@ -103,13 +115,15 @@ class Tag extends StatelessWidget {
   Widget build(BuildContext context) => Container(
     padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 5),
     decoration: BoxDecoration(
-      color: highlighted ? mint : canvas,
+      color: highlighted
+          ? context.colors.secondaryContainer
+          : context.colors.surfaceContainerLow,
       borderRadius: BorderRadius.circular(10),
     ),
     child: Text(
       text,
-      style: const TextStyle(
-        color: teal,
+      style: TextStyle(
+        color: context.colors.primary,
         fontSize: 12,
         fontWeight: FontWeight.w700,
       ),
@@ -133,7 +147,11 @@ class OfflineView extends StatelessWidget {
     padding: const EdgeInsets.symmetric(vertical: 48),
     child: Column(
       children: [
-        const Icon(Icons.cloud_off_outlined, size: 72, color: muted),
+        Icon(
+          Icons.cloud_off_outlined,
+          size: 72,
+          color: context.colors.onSurfaceVariant,
+        ),
         const SizedBox(height: 18),
         Text(
           "Can't reach FixMate AI",
@@ -143,10 +161,10 @@ class OfflineView extends StatelessWidget {
         const SizedBox(height: 10),
         Text(message, textAlign: TextAlign.center),
         const SizedBox(height: 8),
-        const Text(
+        Text(
           'Check your internet connection. Retrying does not use an attempt.',
           textAlign: TextAlign.center,
-          style: TextStyle(color: muted),
+          style: TextStyle(color: context.colors.onSurfaceVariant),
         ),
         const SizedBox(height: 22),
         FilledButton.icon(

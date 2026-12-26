@@ -3,11 +3,13 @@ import 'package:fixmate_ai/dashboard.dart';
 import 'package:fixmate_ai/main.dart';
 import 'package:fixmate_ai/session_screen.dart';
 import 'package:fixmate_ai/share.dart';
+import 'package:fixmate_ai/theme.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:http/http.dart' as http;
 import 'package:http/testing.dart';
+import 'package:shared_preferences/shared_preferences.dart';
 
 class TestApi implements TroubleshootingApi {
   int calls = 0;
@@ -323,6 +325,29 @@ void main() {
     expect(copied, contains('1. Check whether a second device can connect.'));
     expect(copied, contains('How to verify: Retry your laptop connection.'));
     expect(shared, copied);
+  });
+
+  testWidgets('appearance follows the system until overridden', (tester) async {
+    SharedPreferences.setMockInitialValues({});
+    tester.platformDispatcher.platformBrightnessTestValue = Brightness.dark;
+    addTearDown(tester.platformDispatcher.clearPlatformBrightnessTestValue);
+    await tester.pumpWidget(
+      FixMateApp(
+        home: Dashboard(api: TestApi(), email: '', signOut: () async {}),
+      ),
+    );
+    await tester.pumpAndSettle();
+    Brightness shown() =>
+        Theme.of(tester.element(find.text('New diagnosis'))).brightness;
+    expect(shown(), Brightness.dark);
+    await tester.tap(find.byTooltip('Appearance'));
+    await tester.pumpAndSettle();
+    await tester.tap(
+      find.widgetWithText(CheckedPopupMenuItem<ThemeMode>, 'Light'),
+    );
+    await tester.pumpAndSettle();
+    expect(shown(), Brightness.light);
+    expect((await ThemeController.load()).value, ThemeMode.light);
   });
 
   testWidgets('offline dashboard recovers with Retry', (tester) async {

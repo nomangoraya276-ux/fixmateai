@@ -233,15 +233,18 @@ class SessionTile extends StatelessWidget {
     child: Card(
       margin: EdgeInsets.zero,
       elevation: 0,
-      color: Colors.white,
+      color: context.colors.surface,
       shape: RoundedRectangleBorder(
         borderRadius: BorderRadius.circular(16),
-        side: const BorderSide(color: line),
+        side: BorderSide(color: context.colors.outlineVariant),
       ),
       clipBehavior: Clip.antiAlias,
       child: ListTile(
         contentPadding: const EdgeInsets.symmetric(horizontal: 14, vertical: 4),
-        leading: const Icon(Icons.receipt_long_outlined, color: teal),
+        leading: Icon(
+          Icons.receipt_long_outlined,
+          color: context.colors.primary,
+        ),
         title: Text(item.title, maxLines: 2, overflow: TextOverflow.ellipsis),
         subtitle: Text(
           '${statusLabel(item.status)} · ${item.attemptCount} attempts · ${MaterialLocalizations.of(context).formatShortDate(item.updatedAt.toLocal())}',

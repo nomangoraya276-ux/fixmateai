@@ -119,9 +119,9 @@ class _AuthScreenState extends State<AuthScreen> {
                 ?.copyWith(fontWeight: FontWeight.w800),
           ),
           const SizedBox(height: 8),
-          const Text(
+          Text(
             'Get help with network, software and operating system issues.',
-            style: TextStyle(color: muted),
+            style: TextStyle(color: context.colors.onSurfaceVariant),
           ),
           const SizedBox(height: 22),
           Panel(
